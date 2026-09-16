@@ -691,6 +691,34 @@ export async function getQuizzesByCourse(
   return data.quizzes ?? [];
 }
 
+/** Número de matrículas de un curso, con core_enrol_get_enrolled_users.
+ *
+ *  Pide `userfields=id` a propósito: para contar basta el id, y así los nombres,
+ *  correos y documentos de los participantes no pasan por la aplicación. Por eso
+ *  no reutiliza las funciones de participantes, que necesitan `roles[]`.
+ *
+ *  Sin `onlyactive` cuenta todas las matrículas, suspendidas y fuera de fechas
+ *  incluidas: coincide con la página Participantes sin filtros y solo exige
+ *  moodle/course:viewparticipants (onlyactive exigiría además
+ *  moodle/course:enrolreview). */
+export async function countCourseEnrolments(moodleUrl: string, token: string, courseId: number): Promise<number> {
+  const data = await apiCallPost<unknown>({
+    moodleUrl,
+    token,
+    wsfunction: "core_enrol_get_enrolled_users",
+    params: {
+      courseid: courseId,
+      "options[0][name]": "userfields",
+      "options[0][value]": "id",
+    },
+  });
+
+  if (!Array.isArray(data)) {
+    throw new Error("Moodle no devolvió la lista de matriculados del curso");
+  }
+  return data.length;
+}
+
 // ── Enrolment (matrículas) endpoints ──────────────────────────────────────────
 
 /** Busca usuarios por un campo soportado por core_user_get_users_by_field.

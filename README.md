@@ -17,6 +17,8 @@ Base inicial para migrar la aplicación PHP de reportes Moodle a Next.js + `shad
 	- `/gestion/matriculas`, `/gestion/matriculas/masiva`
 	- `/gestion/roles` — cambio de roles dentro de cursos
 	- `/gestion/numero-id` — revisión y corrección en lote del Número ID de los cursos
+- Reporte de solo lectura sobre la API REST de Moodle:
+	- `/reportes/cursos-categoria` — cursos de una categoría con fechas y matriculados
 
 ### Módulo conectado (fase 1)
 
@@ -207,6 +209,60 @@ escritura correcta responde `{"warnings": []}`.
 	primero.
 - `/api/moodle/update-course` y `/api/moodle/update-courses-batch` convierten a
 	número los valores formados solo por dígitos, en cualquier campo de texto.
+
+### Reporte: cursos por categoría (`/reportes/cursos-categoria`)
+
+Lista los cursos de una categoría, con o sin subcategorías: nombre completo,
+Número ID, nombre corto (enlazado al curso en Moodle), fechas de inicio y
+finalización, y número de matriculados. **Es de solo lectura**: no escribe nada
+en Moodle.
+
+**Funciones de Moodle:** las de la consulta compartida (ver abajo) y
+`core_enrol_get_enrolled_users` para contar, un curso por llamada.
+
+#### Conteo de matriculados
+
+- **Solo se pide el id.** La llamada usa `userfields=id`: para contar basta el
+	id, y así los nombres, correos y documentos de los participantes no pasan por
+	la aplicación. La ruta devuelve únicamente el número; la lista se descarta en
+	el servidor. Comprobarlo contra la instancia con la sonda
+	`scripts/sondas/userfields-id.mjs`: si aparecen más claves que `id`, Moodle
+	ignora la opción y hay que replantear el conteo.
+- **Cuenta todas las matrículas**, incluidas las suspendidas y las que están
+	fuera de sus fechas: coincide con la página Participantes sin filtros y solo
+	exige `moodle/course:viewparticipants`. `onlyactive=1` contaría solo las
+	activas, pero exige además `moodle/course:enrolreview`. La interfaz lo dice
+	en el encabezado de la columna y bajo los contadores.
+- **El total suma matrículas, no personas**: alguien inscrito en tres cursos
+	cuenta tres veces. Contar personas únicas es posible deduplicando en el
+	servidor, pero quedó fuera del alcance de este reporte.
+- **La tabla se pinta antes que los conteos.** Cada celda indica si está sin
+	contar, contando, contada o fallida. Un fallo muestra un guion con el motivo
+	y no detiene el resto; al final, un aviso agrega los fallidos y permite
+	reintentarlos.
+- **Freno para categorías grandes:** con hasta 100 cursos
+	(`MAX_CURSOS_CONTEO_AUTOMATICO`) el conteo arranca solo; por encima lo lanza
+	el operador con un botón que indica cuántas consultas hará. Buscar y ordenar
+	nunca relanzan conteos.
+- Máximo 3 llamadas concurrentes. Consultar otra categoría a mitad del conteo
+	invalida la ronda anterior sin superar ese límite.
+
+#### Fechas
+
+Las marcas de tiempo de Moodle son segundos UTC y se formatean siempre en la
+zona de `ZONA_HORARIA_MOODLE` (`lib/moodle/fechas.ts`, hoy `America/Bogota`),
+nunca en la del navegador. **Pendiente de confirmar** que coincide con la zona
+configurada en la instancia (*Administración del sitio → Ubicación*). Una fecha
+en 0 significa «sin fecha», no el 1 de enero de 1970. En pantalla, `dd/mm/aaaa`;
+en el CSV, `AAAA-MM-DD` en la misma zona.
+
+#### Consulta compartida de cursos por categoría
+
+El selector de categoría (`components/moodle/category-picker.tsx`) y la consulta
+de cursos por árbol de categorías (`lib/moodle/cursos-de-categoria.ts`, ruta
+`POST /api/moodle/categorias/cursos`) los usan este reporte y
+`/gestion/numero-id`. La consulta recorre el árbol por niveles con concurrencia
+3; una subcategoría que falla se reporta sin tumbar el resto.
 
 ### Stack
 
