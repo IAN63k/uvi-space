@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { ChevronDown, ChevronRight, Folder, ListChecks, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -22,14 +22,13 @@ interface CategoryPickerProps {
   deshabilitado: boolean;
 }
 
-const GRUPO_RADIO = "numero-id-categoria";
-
 /** Elige una categoría a cualquier profundidad del árbol.
  *
  *  El selector de matrículas (CategoryTreeSelector) elige cursos, no categorías,
- *  y solo muestra cursos en las hojas; por eso este módulo tiene el suyo, que
- *  reutiliza la misma API de categorías. */
+ *  y solo muestra cursos en las hojas; por eso los módulos que consultan una
+ *  categoría completa usan este, que reutiliza la misma API de categorías. */
 export function CategoryPicker({ config, onConsultar, cargando, deshabilitado }: CategoryPickerProps) {
+  const prefijo = useId();
   const [raices, setRaices] = useState<CategoryItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [elegida, setElegida] = useState<CategoriaElegida | null>(null);
@@ -79,6 +78,7 @@ export function CategoryPicker({ config, onConsultar, cargando, deshabilitado }:
                   categoria={categoria}
                   elegidaId={elegida?.id ?? null}
                   onElegir={setElegida}
+                  prefijo={prefijo}
                 />
               ))}
             </ul>
@@ -89,11 +89,11 @@ export function CategoryPicker({ config, onConsultar, cargando, deshabilitado }:
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <div className="flex items-center gap-2">
           <Checkbox
-            id="incluir-subcategorias"
+            id={`${prefijo}-incluir-subcategorias`}
             checked={incluirSubcategorias}
             onCheckedChange={(valor) => setIncluirSubcategorias(valor === true)}
           />
-          <Label htmlFor="incluir-subcategorias" className="text-sm font-normal">
+          <Label htmlFor={`${prefijo}-incluir-subcategorias`} className="text-sm font-normal">
             Incluir subcategorías
           </Label>
         </div>
@@ -126,9 +126,11 @@ interface NodoCategoriaProps {
   categoria: CategoryItem;
   elegidaId: number | null;
   onElegir: (categoria: CategoriaElegida) => void;
+  /** Aísla los ids y el grupo de radios de cada instancia del selector. */
+  prefijo: string;
 }
 
-function NodoCategoria({ config, categoria, elegidaId, onElegir }: NodoCategoriaProps) {
+function NodoCategoria({ config, categoria, elegidaId, onElegir, prefijo }: NodoCategoriaProps) {
   const [abierta, setAbierta] = useState(false);
   const [hijas, setHijas] = useState<CategoryItem[] | null>(null);
   const [cargando, setCargando] = useState(false);
@@ -149,7 +151,7 @@ function NodoCategoria({ config, categoria, elegidaId, onElegir }: NodoCategoria
     }
   };
 
-  const radioId = `categoria-${categoria.id}`;
+  const radioId = `${prefijo}-categoria-${categoria.id}`;
   const esElegida = elegidaId === categoria.id;
 
   return (
@@ -179,7 +181,7 @@ function NodoCategoria({ config, categoria, elegidaId, onElegir }: NodoCategoria
         <input
           type="radio"
           id={radioId}
-          name={GRUPO_RADIO}
+          name={`${prefijo}-categoria`}
           checked={esElegida}
           onChange={() => onElegir({ id: categoria.id, nombre: categoria.name })}
           className="h-3.5 w-3.5 accent-primary"
@@ -207,6 +209,7 @@ function NodoCategoria({ config, categoria, elegidaId, onElegir }: NodoCategoria
                   categoria={hija}
                   elegidaId={elegidaId}
                   onElegir={onElegir}
+                  prefijo={prefijo}
                 />
               ))}
             </ul>

@@ -2,7 +2,6 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle,
   ClipboardList,
   Copy,
   FolderTree,
@@ -12,7 +11,8 @@ import {
   Settings2,
 } from "lucide-react";
 
-import { CategoryPicker, type CategoriaElegida } from "@/components/numero-id/category-picker";
+import { Aviso } from "@/components/aviso";
+import { CategoryPicker, type CategoriaElegida } from "@/components/moodle/category-picker";
 import { CopyShortnamePanel } from "@/components/numero-id/copy-shortname-panel";
 import { CoursesTable } from "@/components/numero-id/courses-table";
 import { ExecutionPanel } from "@/components/numero-id/execution-panel";
@@ -22,9 +22,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useMoodleConfig } from "@/hooks/use-moodle-config";
-import { comprobarValores, consultarCursos } from "@/lib/numero-id/api";
+import { consultarCursosDeCategoria } from "@/lib/moodle/cursos-de-categoria-api";
+import type { CursosDeCategoriaResponse } from "@/lib/moodle/types";
+import { comprobarValores } from "@/lib/numero-id/api";
 import { copiarNombreCorto, evaluarLote, filasAlcanzadas, type ModoCopia } from "@/lib/numero-id/plan";
-import type { CursosResponse, ResultadoComprobacion } from "@/lib/numero-id/types";
+import type { ResultadoComprobacion } from "@/lib/numero-id/types";
 import { normalizarIdnumber } from "@/lib/numero-id/valor";
 
 type Fase = "edicion" | "previsualizar" | "ejecutar";
@@ -41,7 +43,7 @@ export default function NumeroIdCursosPage() {
   const [ajustesAbiertos, setAjustesAbiertos] = useState(false);
 
   const [consulta, setConsulta] = useState<Consulta | null>(null);
-  const [respuesta, setRespuesta] = useState<CursosResponse | null>(null);
+  const [respuesta, setRespuesta] = useState<CursosDeCategoriaResponse | null>(null);
   const [consultando, setConsultando] = useState(false);
   const [errorConsulta, setErrorConsulta] = useState<string | null>(null);
   const [errorRefresco, setErrorRefresco] = useState<string | null>(null);
@@ -73,7 +75,7 @@ export default function NumeroIdCursosPage() {
       setErrorRefresco(null);
 
       try {
-        setRespuesta(await consultarCursos(config, categoria.id, incluirSubcategorias));
+        setRespuesta(await consultarCursosDeCategoria(config, categoria.id, incluirSubcategorias));
         setConsulta({ categoria, incluirSubcategorias });
         setPropuestas(new Map());
         setSeleccion(new Set());
@@ -97,7 +99,7 @@ export default function NumeroIdCursosPage() {
     setComprobaciones(new Map());
 
     try {
-      const nueva = await consultarCursos(config, consulta.categoria.id, consulta.incluirSubcategorias);
+      const nueva = await consultarCursosDeCategoria(config, consulta.categoria.id, consulta.incluirSubcategorias);
       const actuales = new Map(nueva.cursos.map((curso) => [curso.id, curso.idnumber]));
       const pendientes = new Map(
         [...propuestas].filter(([id, valor]) => actuales.has(id) && normalizarIdnumber(valor) !== actuales.get(id)),
@@ -374,19 +376,5 @@ export default function NumeroIdCursosPage() {
         }}
       />
     </main>
-  );
-}
-
-function Aviso({ tono, children }: { tono: "error" | "aviso"; children: React.ReactNode }) {
-  const clases =
-    tono === "error"
-      ? "border-rose-200 bg-rose-50/70 text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300"
-      : "border-amber-200 bg-amber-50/70 text-amber-800 dark:border-amber-800/40 dark:bg-amber-950/20 dark:text-amber-300";
-
-  return (
-    <div role={tono === "error" ? "alert" : undefined} className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm ${clases}`}>
-      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-      <div>{children}</div>
-    </div>
   );
 }

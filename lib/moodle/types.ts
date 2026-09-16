@@ -702,3 +702,33 @@ export interface EnrolmentResult {
   success: boolean;
   error?: string;
 }
+
+// ── Cursos de una categoría (consulta compartida) ────────────────────────────
+
+/** Curso tal como lo devuelve la consulta por categoría. `idnumber` es siempre
+ *  una cadena, copiada sin recortar ni convertir. Las fechas son marcas de
+ *  tiempo Unix en segundos; 0 significa «sin fecha». */
+export interface CursoDeCategoria {
+  id: number;
+  fullname: string;
+  shortname: string;
+  idnumber: string;
+  startdate: number;
+  enddate: number;
+  categoryId: number;
+  categoryName: string;
+}
+
+/** Resultado de consultar una categoría: una caída no invalida las demás. */
+export interface CategoriaConsultada {
+  id: number;
+  nombre: string;
+  ok: boolean;
+  totalCursos: number;
+  error?: string;
+}
+
+export interface CursosDeCategoriaResponse {
+  cursos: CursoDeCategoria[];
+  categorias: CategoriaConsultada[];
+}

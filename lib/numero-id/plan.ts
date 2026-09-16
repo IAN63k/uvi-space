@@ -5,7 +5,9 @@ import {
   normalizarIdnumber,
   type AvisoValor,
 } from "./valor";
-import type { CursoIdnumber, CursoOcupante, ResultadoComprobacion } from "./types";
+import type { CursoDeCategoria } from "@/lib/moodle/types";
+
+import type { CursoOcupante, ResultadoComprobacion } from "./types";
 
 export type EstadoFila =
   | "sin-cambios"
@@ -34,7 +36,7 @@ export const ESTADOS_EN_CONFLICTO: ReadonlySet<EstadoFila> = new Set([
 ]);
 
 export interface FilaEvaluada {
-  curso: CursoIdnumber;
+  curso: CursoDeCategoria;
   /** Valor propuesto ya normalizado. Sin edición, es el actual tal cual. */
   propuesto: string;
   cambia: boolean;
@@ -55,7 +57,7 @@ export interface FilaEvaluada {
 }
 
 export interface EntradaLote {
-  cursos: CursoIdnumber[];
+  cursos: CursoDeCategoria[];
   propuestas: ReadonlyMap<number, string>;
   seleccion: ReadonlySet<number>;
   comprobaciones: ReadonlyMap<string, ResultadoComprobacion>;
@@ -89,12 +91,12 @@ function accionDe(actual: string, propuesto: string): AccionFila {
 
 /** La edición se normaliza; el valor actual se respeta tal como está en Moodle,
  *  para que un idnumber heredado con espacios no aparezca como cambio. */
-export function propuestaDe(curso: CursoIdnumber, propuestas: ReadonlyMap<number, string>): string {
+export function propuestaDe(curso: CursoDeCategoria, propuestas: ReadonlyMap<number, string>): string {
   const editado = propuestas.get(curso.id);
   return editado === undefined ? curso.idnumber : normalizarIdnumber(editado);
 }
 
-function evaluarFila(curso: CursoIdnumber, entrada: EntradaLote, idsEnTabla: ReadonlySet<number>): FilaEvaluada {
+function evaluarFila(curso: CursoDeCategoria, entrada: EntradaLote, idsEnTabla: ReadonlySet<number>): FilaEvaluada {
   const propuesto = propuestaDe(curso, entrada.propuestas);
   const cambia = propuesto !== curso.idnumber;
   const fila: FilaEvaluada = {
@@ -262,11 +264,11 @@ export type ModoCopia = "vacios" | "seleccionadas" | "todas";
 /** Filas a las que alcanza cada modo. «Vacíos» exige que tampoco haya una
  *  propuesta escrita: si alguien vació el campo a propósito, no se rellena. */
 export function filasAlcanzadas(
-  cursos: CursoIdnumber[],
+  cursos: CursoDeCategoria[],
   propuestas: ReadonlyMap<number, string>,
   seleccion: ReadonlySet<number>,
   modo: ModoCopia,
-): CursoIdnumber[] {
+): CursoDeCategoria[] {
   if (modo === "seleccionadas") return cursos.filter((curso) => seleccion.has(curso.id));
   if (modo === "todas") return cursos;
   return cursos.filter((curso) => curso.idnumber === "" && propuestaDe(curso, propuestas) === "");
@@ -275,7 +277,7 @@ export function filasAlcanzadas(
 /** Rellena la propuesta con el nombre corto. No ejecuta nada: devuelve las
  *  propuestas nuevas y los cursos cuyo valor cambiaría, para seleccionarlos. */
 export function copiarNombreCorto(
-  alcanzadas: CursoIdnumber[],
+  alcanzadas: CursoDeCategoria[],
   propuestas: ReadonlyMap<number, string>,
 ): { propuestas: Map<number, string>; cambiadas: number[] } {
   const siguientes = new Map(propuestas);

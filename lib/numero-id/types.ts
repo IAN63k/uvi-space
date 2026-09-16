@@ -4,31 +4,6 @@
 export const MAX_VALORES_POR_COMPROBACION = 50;
 export const MAX_CAMBIOS_POR_APLICACION = 25;
 
-// ── Consulta de cursos ───────────────────────────────────────────────────────
-
-export interface CursoIdnumber {
-  id: number;
-  fullname: string;
-  shortname: string;
-  idnumber: string;
-  categoryId: number;
-  categoryName: string;
-}
-
-/** Resultado de consultar una categoría: una caída no invalida las demás. */
-export interface CategoriaConsultada {
-  id: number;
-  nombre: string;
-  ok: boolean;
-  totalCursos: number;
-  error?: string;
-}
-
-export interface CursosResponse {
-  cursos: CursoIdnumber[];
-  categorias: CategoriaConsultada[];
-}
-
 // ── Comprobación de valores ocupados ─────────────────────────────────────────
 
 export interface CursoOcupante {
