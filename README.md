@@ -2,6 +2,8 @@
 
 Base inicial para migrar la aplicación PHP de reportes Moodle a Next.js + `shadcn/ui`.
 
+> ⚠ **Nunca ejecutado contra el Moodle de producción:** las escrituras de `/gestion/roles` y `/gestion/numero-id`, y el reporte `/reportes/cursos-categoria` completo.
+
 ### Estado actual
 
 - Repositorio central de utilidades en `/`
