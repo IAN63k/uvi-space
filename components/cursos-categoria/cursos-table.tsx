@@ -102,60 +102,55 @@ export function CursosTable({
           </p>
         </div>
       ) : (
-        // Un solo contenedor con scroll en los dos ejes, el del primitivo Table:
-        // anidar otro deja el encabezado sticky sin efecto y la barra
-        // horizontal al final de todas las filas.
-        <div className="overflow-hidden rounded-lg border [&_[data-slot=table-container]]:max-h-[36rem] [&_[data-slot=table-container]]:overflow-auto">
-          <Table className="min-w-[64rem]">
-            <TableHeader className="sticky top-0 z-10 bg-muted">
-              <TableRow>
-                {encabezado("fullname", "Nombre completo", "inicio")}
-                {encabezado("idnumber", "Número ID del curso")}
-                {encabezado("shortname", "Nombre corto del curso")}
-                {encabezado("startdate", "Fecha de inicio")}
-                {encabezado("enddate", "Fecha de finalización")}
-                {encabezado("matriculas", "Matriculados (incluye suspendidos)", "numero")}
-                {mostrarCategoria && encabezado("categoria", "Categoría", "fin")}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visibles.map((curso) => (
-                <TableRow key={curso.id}>
-                  <TableCell className="whitespace-normal pl-4 align-top">{curso.fullname}</TableCell>
-                  <TableCell className="align-top">
-                    {curso.idnumber ? (
-                      <span className="font-mono text-xs">{curso.idnumber}</span>
-                    ) : (
-                      <SinDato>Sin Número ID</SinDato>
-                    )}
-                  </TableCell>
-                  <TableCell className="align-top">
-                    <a
-                      href={urlDelCurso(moodleUrl, curso.id)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {curso.shortname}
-                      <ExternalLink className="h-3 w-3 shrink-0" aria-hidden />
-                      <span className="sr-only">(abre el curso en Moodle en una pestaña nueva)</span>
-                    </a>
-                  </TableCell>
-                  <CeldaFecha marca={curso.startdate} />
-                  <CeldaFecha marca={curso.enddate} />
-                  <TableCell className="pr-4 text-right align-top">
-                    <CeldaMatriculas conteo={conteos.get(curso.id) ?? SIN_CONTAR} />
-                  </TableCell>
-                  {mostrarCategoria && (
-                    <TableCell className="whitespace-normal pr-4 align-top text-muted-foreground">
-                      {curso.categoryName}
-                    </TableCell>
+        <Table containerClassName="max-h-[36rem] rounded-lg border" className="min-w-[64rem]">
+          <TableHeader className="sticky top-0 z-10 bg-muted">
+            <TableRow>
+              {encabezado("fullname", "Nombre completo", "inicio")}
+              {encabezado("idnumber", "Número ID del curso")}
+              {encabezado("shortname", "Nombre corto del curso")}
+              {encabezado("startdate", "Fecha de inicio")}
+              {encabezado("enddate", "Fecha de finalización")}
+              {encabezado("matriculas", "Matriculados (incluye suspendidos)", "numero")}
+              {mostrarCategoria && encabezado("categoria", "Categoría", "fin")}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {visibles.map((curso) => (
+              <TableRow key={curso.id}>
+                <TableCell className="whitespace-normal pl-4 align-top">{curso.fullname}</TableCell>
+                <TableCell className="align-top">
+                  {curso.idnumber ? (
+                    <span className="font-mono text-xs">{curso.idnumber}</span>
+                  ) : (
+                    <SinDato>Sin Número ID</SinDato>
                   )}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+                </TableCell>
+                <TableCell className="align-top">
+                  <a
+                    href={urlDelCurso(moodleUrl, curso.id)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {curso.shortname}
+                    <ExternalLink className="h-3 w-3 shrink-0" aria-hidden />
+                    <span className="sr-only">(abre el curso en Moodle en una pestaña nueva)</span>
+                  </a>
+                </TableCell>
+                <CeldaFecha marca={curso.startdate} />
+                <CeldaFecha marca={curso.enddate} />
+                <TableCell className="pr-4 text-right align-top">
+                  <CeldaMatriculas conteo={conteos.get(curso.id) ?? SIN_CONTAR} />
+                </TableCell>
+                {mostrarCategoria && (
+                  <TableCell className="whitespace-normal pr-4 align-top text-muted-foreground">
+                    {curso.categoryName}
+                  </TableCell>
+                )}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
     </div>
   );

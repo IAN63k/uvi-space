@@ -166,74 +166,72 @@ export function ParticipantsTable({
       {visibles.length === 0 ? (
         <EstadoVacio hayParticipantes={participantes.length > 0} />
       ) : (
-        <div className="max-h-[32rem] overflow-auto rounded-lg border">
-          <Table>
-            <TableHeader className="sticky top-0 z-10 bg-muted">
-              <TableRow>
-                <TableHead className="w-10">
-                  <Checkbox
-                    checked={todosSeleccionados}
-                    indeterminate={algunoSeleccionado}
-                    onCheckedChange={(marcado) => alternarVisibles(marcado === true)}
-                    aria-label="Seleccionar todos los usuarios visibles"
-                  />
-                </TableHead>
-                <TableHead>Usuario</TableHead>
-                <TableHead>Cursos y rol actual</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visibles.map((participante) => {
-                const marcado = seleccion.has(participante.userId);
-                return (
-                  <TableRow key={participante.userId} data-state={marcado ? "selected" : undefined}>
-                    <TableCell className="align-top">
-                      <Checkbox
-                        checked={marcado}
-                        onCheckedChange={(valor) => alternarUno(participante.userId, valor === true)}
-                        aria-label={"Seleccionar a " + participante.fullname}
-                      />
-                    </TableCell>
-                    <TableCell className="align-top">
-                      <span className="block font-medium">{participante.fullname}</span>
-                      <span className="block text-xs text-muted-foreground">
-                        {participante.email}
-                      </span>
-                      <span className="block font-mono text-[10px] text-muted-foreground/70">
-                        ID {participante.userId}
-                        {participante.idnumber ? " · " + participante.idnumber : ""}
-                      </span>
-                    </TableCell>
-                    <TableCell className="align-top">
-                      <ul className="space-y-1">
-                        {participante.cursos.map((curso) => (
-                          <li key={curso.courseId} className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono text-xs text-muted-foreground">
-                              {curso.courseId}
+        <Table containerClassName="max-h-[32rem] rounded-lg border">
+          <TableHeader className="sticky top-0 z-10 bg-muted">
+            <TableRow>
+              <TableHead className="w-10">
+                <Checkbox
+                  checked={todosSeleccionados}
+                  indeterminate={algunoSeleccionado}
+                  onCheckedChange={(marcado) => alternarVisibles(marcado === true)}
+                  aria-label="Seleccionar todos los usuarios visibles"
+                />
+              </TableHead>
+              <TableHead>Usuario</TableHead>
+              <TableHead>Cursos y rol actual</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {visibles.map((participante) => {
+              const marcado = seleccion.has(participante.userId);
+              return (
+                <TableRow key={participante.userId} data-state={marcado ? "selected" : undefined}>
+                  <TableCell className="align-top">
+                    <Checkbox
+                      checked={marcado}
+                      onCheckedChange={(valor) => alternarUno(participante.userId, valor === true)}
+                      aria-label={"Seleccionar a " + participante.fullname}
+                    />
+                  </TableCell>
+                  <TableCell className="align-top">
+                    <span className="block font-medium">{participante.fullname}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {participante.email}
+                    </span>
+                    <span className="block font-mono text-[10px] text-muted-foreground/70">
+                      ID {participante.userId}
+                      {participante.idnumber ? " · " + participante.idnumber : ""}
+                    </span>
+                  </TableCell>
+                  <TableCell className="align-top">
+                    <ul className="space-y-1">
+                      {participante.cursos.map((curso) => (
+                        <li key={curso.courseId} className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-xs text-muted-foreground">
+                            {curso.courseId}
+                          </span>
+                          {curso.roles.length === 0 ? (
+                            <span className="text-xs text-muted-foreground/70">
+                              Sin roles visibles
                             </span>
-                            {curso.roles.length === 0 ? (
-                              <span className="text-xs text-muted-foreground/70">
-                                Sin roles visibles
-                              </span>
-                            ) : (
-                              curso.roles.map((rol) => (
-                                <RolBadge
-                                  key={rol.roleId}
-                                  roleId={rol.roleId}
-                                  nombreEnMoodle={rol.nombreEnMoodle}
-                                />
-                              ))
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
+                          ) : (
+                            curso.roles.map((rol) => (
+                              <RolBadge
+                                key={rol.roleId}
+                                roleId={rol.roleId}
+                                nombreEnMoodle={rol.nombreEnMoodle}
+                              />
+                            ))
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
       )}
     </div>
   );
