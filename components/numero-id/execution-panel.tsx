@@ -213,42 +213,40 @@ function Resultado({
         )}
       </div>
 
-      <div className="max-h-[28rem] overflow-auto rounded-lg border">
-        <Table className="min-w-[44rem]">
-          <TableHeader className="sticky top-0 z-10 bg-muted">
-            <TableRow>
-              <TableHead>Curso</TableHead>
-              <TableHead>Anterior → propuesto</TableHead>
-              <TableHead>En Moodle</TableHead>
-              <TableHead className="w-72">Resultado</TableHead>
+      <Table containerClassName="max-h-[28rem] rounded-lg border" className="min-w-[44rem]">
+        <TableHeader className="sticky top-0 z-10 bg-muted">
+          <TableRow>
+            <TableHead>Curso</TableHead>
+            <TableHead>Anterior → propuesto</TableHead>
+            <TableHead>En Moodle</TableHead>
+            <TableHead className="w-72">Resultado</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {resultados.map((resultado) => (
+            <TableRow key={resultado.courseId}>
+              <TableCell className="align-top">
+                <span className="block font-mono text-xs">{resultado.shortname}</span>
+                <span className="block text-[11px] text-muted-foreground">{resultado.courseId}</span>
+              </TableCell>
+              <TableCell className="align-top font-mono text-xs">
+                {resultado.anterior || <span className="font-sans text-muted-foreground/70">vacío</span>} →{" "}
+                {resultado.esperado || <span className="font-sans text-muted-foreground/70">vacío</span>}
+              </TableCell>
+              <TableCell className="align-top font-mono text-xs">
+                {resultado.verificado === null ? (
+                  <span className="font-sans text-muted-foreground/70">—</span>
+                ) : (
+                  resultado.verificado || <span className="font-sans text-muted-foreground/70">vacío</span>
+                )}
+              </TableCell>
+              <TableCell className="align-top text-xs">
+                <EstadoResultado resultado={resultado} resumirPermisos={sinPermiso} />
+              </TableCell>
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {resultados.map((resultado) => (
-              <TableRow key={resultado.courseId}>
-                <TableCell className="align-top">
-                  <span className="block font-mono text-xs">{resultado.shortname}</span>
-                  <span className="block text-[11px] text-muted-foreground">{resultado.courseId}</span>
-                </TableCell>
-                <TableCell className="align-top font-mono text-xs">
-                  {resultado.anterior || <span className="font-sans text-muted-foreground/70">vacío</span>} →{" "}
-                  {resultado.esperado || <span className="font-sans text-muted-foreground/70">vacío</span>}
-                </TableCell>
-                <TableCell className="align-top font-mono text-xs">
-                  {resultado.verificado === null ? (
-                    <span className="font-sans text-muted-foreground/70">—</span>
-                  ) : (
-                    resultado.verificado || <span className="font-sans text-muted-foreground/70">vacío</span>
-                  )}
-                </TableCell>
-                <TableCell className="align-top text-xs">
-                  <EstadoResultado resultado={resultado} resumirPermisos={sinPermiso} />
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+          ))}
+        </TableBody>
+      </Table>
 
       <Button type="button" variant="outline" onClick={onVolverALaTabla}>
         <RotateCcw className="mr-1.5 h-4 w-4" />
