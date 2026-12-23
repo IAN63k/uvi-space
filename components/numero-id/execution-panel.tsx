@@ -240,7 +240,7 @@ function Resultado({
             <TableHead>Curso</TableHead>
             <TableHead>Número ID: anterior → propuesto</TableHead>
             {conCorto && <TableHead>Nombre corto: anterior → propuesto</TableHead>}
-            <TableHead>En Moodle</TableHead>
+            <TableHead className="min-w-[14rem]">En Moodle</TableHead>
             <TableHead className="w-72">Resultado</TableHead>
           </TableRow>
         </TableHeader>
