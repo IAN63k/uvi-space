@@ -5,7 +5,8 @@ import { postMoodleJson } from "@/lib/moodle/api-client";
 import {
   MAX_VALORES_POR_COMPROBACION,
   type AplicarResponse,
-  type CambioIdnumber,
+  type Campo,
+  type CambioCurso,
   type ComprobarResponse,
   type ResultadoComprobacion,
 } from "./types";
@@ -15,6 +16,7 @@ import {
  *  fila queda «sin comprobar», nunca libre por omisión. */
 export async function comprobarValores(
   config: MoodleConfig,
+  campo: Campo,
   valores: string[],
   alAvanzar: (procesados: number) => void,
 ): Promise<ResultadoComprobacion[]> {
@@ -25,7 +27,7 @@ export async function comprobarValores(
       const respuesta = await postMoodleJson<ComprobarResponse>(
         "/api/moodle/numero-id/comprobar",
         config,
-        { valores: tanda },
+        { campo, valores: tanda },
       );
       resultados.push(...respuesta.resultados);
     } catch (err) {
@@ -38,6 +40,6 @@ export async function comprobarValores(
   return resultados;
 }
 
-export function aplicarTanda(config: MoodleConfig, cambios: CambioIdnumber[]): Promise<AplicarResponse> {
+export function aplicarTanda(config: MoodleConfig, cambios: CambioCurso[]): Promise<AplicarResponse> {
   return postMoodleJson<AplicarResponse>("/api/moodle/numero-id/aplicar", config, { cambios });
 }

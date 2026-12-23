@@ -6,6 +6,8 @@ import { APARIENCIA_ESTADO } from "@/components/numero-id/estado-badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { esEjecutable, type FilaEvaluada, type Lote } from "@/lib/numero-id/plan";
+import { NOMBRE_CAMPO, type Campo } from "@/lib/numero-id/types";
+import { LONGITUD_MAXIMA } from "@/lib/numero-id/valor";
 import { cn } from "@/lib/utils";
 
 export interface ProgresoComprobacion {
@@ -44,7 +46,8 @@ export function IdnumberPreview({
 }: IdnumberPreviewProps) {
   const seleccionadas = lote.filas.filter((fila) => fila.seleccionada);
   const bloqueadas = seleccionadas.filter((fila) => fila.cambia && !esEjecutable(fila));
-  const conDuenoExterno = seleccionadas.filter((fila) => esEjecutable(fila) && fila.posibleDuenoExterno);
+  const conDuenoExterno = seleccionadas.filter((fila) => esEjecutable(fila) && fila.cambiaCampo.idnumber && fila.posibleDuenoExterno);
+  const conCorto = seleccionadas.some((fila) => fila.cambiaCampo.shortname);
   const comprobando = comprobacion !== null;
   const motivo = comprobando ? "Comprobando valores en Moodle…" : motivoDeBloqueo(lote);
 
@@ -107,11 +110,23 @@ export function IdnumberPreview({
         </div>
       )}
 
-      <Table containerClassName="max-h-[24rem] rounded-lg border" className="min-w-[40rem]">
+      {lote.cambiosPorCampo.shortname > 0 && (
+        <p className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50/70 px-4 py-3 text-xs text-amber-900 dark:border-amber-700/50 dark:bg-amber-950/20 dark:text-amber-200">
+          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>
+            También cambia el nombre corto de {lote.cambiosPorCampo.shortname}{" "}
+            {plural(lote.cambiosPorCampo.shortname, "curso", "cursos")}. El nombre anterior no queda guardado en Moodle:
+            exporta el CSV del resultado para conservarlo.
+          </span>
+        </p>
+      )}
+
+      <Table containerClassName="max-h-[24rem] rounded-lg border" className={conCorto ? "min-w-[56rem]" : "min-w-[40rem]"}>
         <TableHeader className="sticky top-0 z-10 bg-muted">
           <TableRow>
             <TableHead>Curso</TableHead>
-            <TableHead>Actual → propuesto</TableHead>
+            <TableHead>Número ID: actual → propuesto</TableHead>
+            {conCorto && <TableHead>Nombre corto: actual → propuesto</TableHead>}
             <TableHead className="w-44">Acción</TableHead>
           </TableRow>
         </TableHeader>
@@ -124,13 +139,14 @@ export function IdnumberPreview({
                   {fila.curso.id} · {fila.curso.shortname}
                 </span>
               </TableCell>
-              <TableCell className="align-top">
-                <span className="inline-flex flex-wrap items-center gap-1.5 font-mono text-xs">
-                  <ValorId valor={fila.curso.idnumber} />
-                  <ArrowRight className="h-3 w-3 text-muted-foreground" aria-label="pasa a" />
-                  <ValorId valor={fila.propuesto} destacado={fila.cambia} />
-                </span>
+              <TableCell className="whitespace-normal align-top">
+                <Cambio fila={fila} campo="idnumber" />
               </TableCell>
+              {conCorto && (
+                <TableCell className="whitespace-normal align-top">
+                  <Cambio fila={fila} campo="shortname" />
+                </TableCell>
+              )}
               <TableCell className="align-top">
                 <Accion fila={fila} />
               </TableCell>
@@ -160,6 +176,17 @@ export function IdnumberPreview({
         )}
       </div>
     </div>
+  );
+}
+
+function Cambio({ fila, campo }: { fila: FilaEvaluada; campo: Campo }) {
+  if (!fila.cambiaCampo[campo]) return <span className="text-xs text-muted-foreground">No cambia</span>;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5 break-all font-mono text-xs">
+      <ValorId valor={fila.curso[campo]} />
+      <ArrowRight className="h-3 w-3 text-muted-foreground" aria-label="pasa a" />
+      <ValorId valor={fila.propuesto[campo]} destacado />
+    </span>
   );
 }
 
@@ -201,20 +228,21 @@ function Conflictos({
               />
               <span>
                 <span className="font-medium">{nombreDe(lote, fila.curso.id)}</span> →{" "}
-                <span className="font-mono">«{fila.propuesto}»</span>: <DescripcionConflicto fila={fila} lote={lote} />
+                <span className="font-mono">{NOMBRE_CAMPO[fila.campoEnConflicto]} «{fila.propuesto[fila.campoEnConflicto]}»</span>: <DescripcionConflicto fila={fila} lote={lote} />
               </span>
             </li>
           ))}
       </ul>
 
-      {circulares.map(([a, b]) => (
+      {circulares.map(([a, b, campo]) => (
         <div key={`${a}-${b}`} className="space-y-1 rounded-md border border-destructive/30 bg-background px-3 py-2 text-xs">
           <p className="font-medium text-destructive">
             Intercambio circular entre {nombreDe(lote, a)} y {nombreDe(lote, b)}
           </p>
           <p className="text-muted-foreground">
-            Cada uno quiere el Número ID que hoy tiene el otro, y Moodle no admite dos cursos con el mismo valor ni
-            siquiera un instante. Resuélvelo en dos pasadas: en la primera, deja vacío el Número ID propuesto de{" "}
+            Cada uno quiere el {NOMBRE_CAMPO[campo]} que hoy tiene el otro, y Moodle no admite dos cursos con el mismo
+            valor ni siquiera un instante. Resuélvelo en dos pasadas: en la primera,{" "}
+            {campo === "idnumber" ? "deja vacío el Número ID propuesto" : "escribe un nombre corto provisional"} de{" "}
             {nombreDe(lote, a)} y ejecuta ({nombreDe(lote, b)} podrá tomar su valor en esa misma pasada); en la
             segunda, escribe en {nombreDe(lote, a)} su valor definitivo y ejecuta de nuevo.
           </p>
@@ -232,12 +260,12 @@ function Conflictos({
 }
 
 /** Pares únicos de un ciclo, para nombrar ambos cursos una sola vez. */
-function paresCirculares(filas: FilaEvaluada[]): [number, number][] {
-  const pares = new Map<string, [number, number]>();
+function paresCirculares(filas: FilaEvaluada[]): [number, number, Campo][] {
+  const pares = new Map<string, [number, number, Campo]>();
   for (const fila of filas.filter((f) => f.estado === "circular")) {
     for (const otro of fila.conflictoCon) {
-      const par: [number, number] = fila.curso.id < otro ? [fila.curso.id, otro] : [otro, fila.curso.id];
-      pares.set(par.join("-"), par);
+      const [a, b] = fila.curso.id < otro ? [fila.curso.id, otro] : [otro, fila.curso.id];
+      pares.set(`${a}-${b}`, [a, b, fila.campoEnConflicto]);
     }
   }
   return [...pares.values()];
@@ -258,7 +286,14 @@ function DescripcionConflicto({ fila, lote }: { fila: FilaEvaluada; lote: Lote }
     case "sin-comprobar":
       return <>no se pudo comprobar en Moodle ({fila.errorComprobacion}).</>;
     case "demasiado-largo":
-      return <>tiene {[...fila.propuesto].length} caracteres; Moodle admite 100.</>;
+      return (
+        <>
+          tiene {[...fila.propuesto[fila.campoEnConflicto]].length} caracteres; Moodle admite{" "}
+          {LONGITUD_MAXIMA[fila.campoEnConflicto]}.
+        </>
+      );
+    case "sin-nombre-corto":
+      return <>Moodle no admite un curso sin nombre corto.</>;
     default:
       return null;
   }
@@ -271,6 +306,7 @@ function Accion({ fila }: { fila: FilaEvaluada }) {
       <span className="text-xs font-medium text-destructive">Bloqueado: {APARIENCIA_ESTADO[fila.estado].etiqueta.toLowerCase()}</span>
     );
   }
+  if (!fila.cambiaCampo.idnumber) return <span className="text-xs font-medium">Cambiar nombre corto</span>;
   if (fila.accion === "vaciar") return <span className="text-xs font-semibold text-destructive">Vaciar</span>;
   return <span className="text-xs font-medium">{fila.accion === "asignar" ? "Asignar" : "Reemplazar"}</span>;
 }

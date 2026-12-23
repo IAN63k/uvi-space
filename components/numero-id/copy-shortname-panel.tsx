@@ -14,7 +14,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { copiarNombreCorto, filasAlcanzadas, type ModoCopia } from "@/lib/numero-id/plan";
+import { copiarNombreCorto, filasAlcanzadas, type ModoCopia, type Propuestas } from "@/lib/numero-id/plan";
 import type { CursoDeCategoria } from "@/lib/moodle/types";
 import { cn } from "@/lib/utils";
 
@@ -22,7 +22,7 @@ interface CopyShortnamePanelProps {
   abierto: boolean;
   onAbiertoChange: (abierto: boolean) => void;
   cursos: CursoDeCategoria[];
-  propuestas: ReadonlyMap<number, string>;
+  propuestas: Propuestas;
   seleccion: ReadonlySet<number>;
   onAplicar: (modo: ModoCopia) => void;
 }
@@ -36,7 +36,7 @@ interface Impacto {
 
 function medirImpacto(
   cursos: CursoDeCategoria[],
-  propuestas: ReadonlyMap<number, string>,
+  propuestas: Propuestas,
   seleccion: ReadonlySet<number>,
   modo: ModoCopia,
 ): Impacto {

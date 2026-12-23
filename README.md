@@ -89,10 +89,10 @@ navegador. Migrar a un secreto de servidor es cambiar ese archivo.
 ### Módulo: Número ID de cursos (`/gestion/numero-id`)
 
 Revisa y corrige en lote el **Número ID** (`idnumber`) de los cursos de una
-categoría. **Solo escribe ese campo**: no toca nombre corto, nombre completo,
-categoría ni ningún otro dato, y no crea ni borra cursos, matrículas o roles. La
-ruta de escritura reconstruye cada cambio con `id` e `idnumber` y descarta
-cualquier otro campo que llegue en la petición.
+categoría y, solo si el operador lo pide, su **nombre corto** (`shortname`). **No
+escribe ningún otro campo** (nombre completo, categoría…) y no crea ni borra
+cursos, matrículas o roles. La ruta de escritura reconstruye cada cambio con `id`,
+`idnumber` y `shortname` y descarta cualquier otro campo que llegue en la petición.
 
 Flujo: se indica una categoría por su ID o eligiéndola en el árbol (con o sin
 subcategorías) y se consultan sus cursos. Se edita la columna «Número ID
@@ -180,6 +180,24 @@ circular** (A quiere el valor de B y B el de A) se bloquea: Moodle no admite dos
 cursos con el mismo valor ni un instante. La previsualización nombra ambos
 cursos y explica la salida en dos pasadas: primero se vacía uno y después se
 asigna su valor definitivo.
+
+#### Nombre corto
+
+- **Es opcional.** En «Añadir o quitar texto», la casilla «Actualizar también el
+	nombre corto» viene siempre desmarcada. Se puede poner el mismo valor que el
+	Número ID o quitar y añadir texto al nombre actual. «Editar el nombre corto»
+	muestra una columna para cambiarlo a mano, también sin tocar el Número ID.
+- **Igualarlo al Número ID reemplaza el nombre entero:** se pierde lo que no esté
+	en el Número ID (horario, convocatoria…). El CSV del resultado conserva el
+	nombre anterior.
+- **No puede quedar vacío ni repetido**, y admite 255 caracteres. Tiene las mismas
+	comprobaciones, cadenas e intercambios que el Número ID.
+- **Un curso se escribe entero o no se escribe.** Los campos que cambian viajan en
+	una sola llamada, y solo es «aplicado» si la relectura confirma todos. Un campo
+	que no cambia no se envía.
+- Requiere la capacidad `moodle/course:changeshortname`.
+- Moodle devuelve los «&» de los nombres como «&amp;»: `lib/moodle/texto.ts` lo
+	deshace antes de comparar o escribir.
 
 #### Riesgo: Número ID con dueño externo
 

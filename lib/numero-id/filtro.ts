@@ -13,17 +13,17 @@ export const SIN_FILTRO: FiltroCursos = { texto: "", campo: "todo", estado: "tod
 
 export const hayFiltro = ({ texto, estado }: FiltroCursos) => texto.trim() !== "" || estado !== "todos";
 
-/** El Número ID se busca en el valor actual y en el propuesto. */
+/** El Número ID y el nombre corto se buscan en el valor actual y en el propuesto. */
 function textosDe({ curso, propuesto }: FilaEvaluada, campo: CampoBusqueda): string[] {
   switch (campo) {
     case "nombre":
       return [curso.fullname];
     case "nombre-corto":
-      return [curso.shortname];
+      return [curso.shortname, propuesto.shortname];
     case "numero-id":
-      return [curso.idnumber, propuesto];
+      return [curso.idnumber, propuesto.idnumber];
     case "todo":
-      return [curso.fullname, curso.shortname, curso.idnumber, propuesto];
+      return [curso.fullname, curso.shortname, curso.idnumber, propuesto.shortname, propuesto.idnumber];
   }
 }
 

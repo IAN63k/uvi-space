@@ -8,6 +8,7 @@ import {
   Minus,
   Repeat,
   Ruler,
+  TextCursorInput,
   type LucideIcon,
 } from "lucide-react";
 
@@ -46,7 +47,13 @@ export const APARIENCIA_ESTADO: Record<EstadoFila, Apariencia> = {
   duplicado: { etiqueta: "Duplicado en el lote", icono: CopyX, badge: CONFLICTO, franja: "bg-destructive" },
   circular: { etiqueta: "Intercambio circular", icono: Repeat, badge: CONFLICTO, franja: "bg-destructive" },
   ocupado: { etiqueta: "Ocupado por otro curso", icono: Lock, badge: CONFLICTO, franja: "bg-destructive" },
-  "demasiado-largo": { etiqueta: "Más de 100 caracteres", icono: Ruler, badge: CONFLICTO, franja: "bg-destructive" },
+  "demasiado-largo": { etiqueta: "Demasiado largo", icono: Ruler, badge: CONFLICTO, franja: "bg-destructive" },
+  "sin-nombre-corto": {
+    etiqueta: "Falta el nombre corto",
+    icono: TextCursorInput,
+    badge: CONFLICTO,
+    franja: "bg-destructive",
+  },
   "sin-comprobar": {
     etiqueta: "Sin comprobar",
     icono: CircleSlash,

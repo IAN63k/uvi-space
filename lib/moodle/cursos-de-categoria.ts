@@ -1,6 +1,7 @@
 import { mapConConcurrencia } from "@/lib/moodle/concurrency";
 import { getCategoriesByParent, getCategoryInfo, getCoursesByCategory } from "@/lib/moodle/moodle.service";
 import { sinToken } from "@/lib/moodle/sanitize";
+import { nombreSinEscapar } from "@/lib/moodle/texto";
 import type {
   CategoriaConsultada,
   CursoDeCategoria,
@@ -77,7 +78,7 @@ async function cursosPorCategoria({ moodleUrl, token }: ConsultaCursos, categori
           (curso): CursoDeCategoria => ({
             id: curso.id,
             fullname: curso.fullname,
-            shortname: curso.shortname,
+            shortname: nombreSinEscapar(curso.shortname),
             idnumber: curso.idnumber ?? "",
             startdate: curso.startdate,
             enddate: curso.enddate,
