@@ -75,14 +75,18 @@ export default function NumeroIdCursosPage() {
       setErrorRefresco(null);
 
       try {
-        setRespuesta(await consultarCursosDeCategoria(config, categoria.id, incluirSubcategorias));
-        setConsulta({ categoria, incluirSubcategorias });
+        const nueva = await consultarCursosDeCategoria(config, categoria.id, incluirSubcategorias);
+        // Al consultar por ID el nombre solo se conoce por la respuesta.
+        const nombre = nueva.categorias.find(({ id }) => id === categoria.id)?.nombre ?? categoria.nombre;
+        setRespuesta(nueva);
+        setConsulta({ categoria: { ...categoria, nombre }, incluirSubcategorias });
         setPropuestas(new Map());
         setSeleccion(new Set());
         setComprobaciones(new Map());
         setFase("edicion");
       } catch (err) {
         setRespuesta(null);
+        setConsulta(null);
         setErrorConsulta(mensajeDe(err, "Error inesperado al consultar los cursos"));
       } finally {
         setConsultando(false);
@@ -226,6 +230,7 @@ export default function NumeroIdCursosPage() {
             onConsultar={(categoria, incluir) => void consultar(categoria, incluir)}
             cargando={consultando}
             deshabilitado={!estaConfigurado || edicionBloqueada}
+            permitirId
           />
         </CardContent>
       </Card>
@@ -264,7 +269,7 @@ export default function NumeroIdCursosPage() {
               <Hash className="h-6 w-6 text-muted-foreground/60" />
               <p className="text-sm font-medium">Aún no hay cursos</p>
               <p className="text-sm text-muted-foreground">
-                Elige una categoría arriba y consulta para ver el nombre corto y el Número ID de cada curso.
+                Indica una categoría arriba y consulta para ver el nombre corto y el Número ID de cada curso.
               </p>
             </div>
           )}
