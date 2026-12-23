@@ -4,6 +4,16 @@
 export const MAX_VALORES_POR_COMPROBACION = 50;
 export const MAX_CAMBIOS_POR_APLICACION = 25;
 
+/** Campos del curso que este módulo puede escribir. Moodle exige que ambos sean
+ *  únicos; el nombre corto, además, no puede quedar vacío. */
+export type Campo = "idnumber" | "shortname";
+
+export const CAMPOS: readonly Campo[] = ["idnumber", "shortname"];
+
+export const NOMBRE_CAMPO: Record<Campo, string> = { idnumber: "Número ID", shortname: "nombre corto" };
+
+export type ValoresCurso = Record<Campo, string>;
+
 // ── Comprobación de valores ocupados ─────────────────────────────────────────
 
 export interface CursoOcupante {
@@ -11,6 +21,11 @@ export interface CursoOcupante {
   shortname: string;
   fullname: string;
   idnumber: string;
+}
+
+export interface ValorPorComprobar {
+  campo: Campo;
+  valor: string;
 }
 
 export interface ResultadoComprobacion {
@@ -25,9 +40,9 @@ export interface ComprobarResponse {
 
 // ── Aplicación ───────────────────────────────────────────────────────────────
 
-export interface CambioIdnumber {
+/** Solo lleva los campos que cambian. */
+export interface CambioCurso extends Partial<ValoresCurso> {
   courseId: number;
-  idnumber: string;
 }
 
 /** Por qué no se aplicó un cambio.
@@ -48,9 +63,8 @@ export type MotivoFallo =
 /** Lo que devuelve el servidor por cada curso escrito. */
 export interface ResultadoAplicacion {
   courseId: number;
-  esperado: string;
-  /** Valor releído de Moodle tras escribir; null si no se pudo releer. */
-  verificado: string | null;
+  /** Valores releídos de Moodle tras escribir; null si no se pudo releer. */
+  verificado: ValoresCurso | null;
   estado: "aplicado" | "error";
   motivo?: MotivoFallo;
   /** Mensaje crudo de Moodle o explicación de la verificación. */
@@ -64,11 +78,10 @@ export interface AplicarResponse {
 /** Una línea del resultado de la ejecución y del CSV. */
 export interface ResultadoCurso {
   courseId: number;
-  shortname: string;
   fullname: string;
-  anterior: string;
-  esperado: string;
-  verificado: string | null;
+  anterior: ValoresCurso;
+  esperado: ValoresCurso;
+  verificado: ValoresCurso | null;
   estado: "aplicado" | "omitido" | "error";
   motivo?: MotivoFallo;
   detalle?: string;

@@ -1,10 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowRight, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 
+import { AvisosTexto, EditorTexto, EjemplosTexto, cuantosCursos } from "@/components/numero-id/editor-texto";
+import { OpcionesRadio } from "@/components/numero-id/opciones-radio";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import {
   Sheet,
@@ -15,14 +17,13 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import type { CursoDeCategoria } from "@/lib/moodle/types";
-import { planificarTexto, type CambioTexto, type PosicionTexto } from "@/lib/numero-id/anadir-texto";
+import { igualarNombreCorto, planificarTexto, type CambioTexto } from "@/lib/numero-id/anadir-texto";
+import type { Propuestas } from "@/lib/numero-id/plan";
+import type { Campo } from "@/lib/numero-id/types";
 import { guardarUltimoTexto, leerUltimoTexto } from "@/lib/numero-id/ultimo-texto";
-import { LONGITUD_MAXIMA_IDNUMBER } from "@/lib/numero-id/valor";
-import { cn } from "@/lib/utils";
-
-const MAX_EJEMPLOS = 5;
 
 type Alcance = "todos" | "mostrados" | "seleccionados";
+type OrigenCorto = "igual" | "otro";
 
 interface AddTextPanelProps {
   abierto: boolean;
@@ -31,12 +32,10 @@ interface AddTextPanelProps {
   /** Cursos que pasan el filtro de la tabla. */
   mostrados: CursoDeCategoria[];
   hayFiltro: boolean;
-  propuestas: ReadonlyMap<number, string>;
+  propuestas: Propuestas;
   seleccion: ReadonlySet<number>;
-  onAplicar: (cambios: CambioTexto[]) => void;
+  onAplicar: (cambios: Record<Campo, CambioTexto[]>) => void;
 }
-
-const cuantos = (n: number) => `${n} curso${n !== 1 ? "s" : ""}`;
 
 export function AddTextPanel({
   abierto,
@@ -50,11 +49,12 @@ export function AddTextPanel({
 }: AddTextPanelProps) {
   // El panel cerrado no pinta estos valores, así que leerlos al montar no
   // produce diferencias con el HTML del servidor.
-  const [inicial] = useState(leerUltimoTexto);
-  const [quitar, setQuitar] = useState(inicial.quitar);
-  const [texto, setTexto] = useState(inicial.texto);
-  const [posicion, setPosicion] = useState<PosicionTexto>(inicial.posicion);
+  const [textoId, setTextoId] = useState(() => leerUltimoTexto("idnumber"));
+  const [textoCorto, setTextoCorto] = useState(() => leerUltimoTexto("shortname"));
   const [alcanceElegido, setAlcanceElegido] = useState<Alcance | null>(null);
+  // No se recuerda: cambiar el nombre corto se decide cada vez.
+  const [conCorto, setConCorto] = useState(false);
+  const [origenCorto, setOrigenCorto] = useState<OrigenCorto>("igual");
 
   // Con un filtro puesto, lo esperable es actuar sobre lo que se está viendo.
   const alcance = alcanceElegido ?? (hayFiltro ? "mostrados" : "todos");
@@ -67,83 +67,47 @@ export function AddTextPanel({
     }),
     [cursos, mostrados, seleccion],
   );
+  const alcanzados = porAlcance[alcance];
 
-  const plan = useMemo(
-    () => planificarTexto(porAlcance[alcance], propuestas, { quitar, texto, posicion }),
-    [porAlcance, alcance, propuestas, quitar, texto, posicion],
+  const planId = useMemo(
+    () => planificarTexto(alcanzados, propuestas, "idnumber", textoId),
+    [alcanzados, propuestas, textoId],
   );
+  const planCorto = useMemo(
+    () => planificarTexto(alcanzados, propuestas, "shortname", textoCorto),
+    [alcanzados, propuestas, textoCorto],
+  );
+  const cambiosCorto = useMemo(() => {
+    if (!conCorto) return [];
+    return origenCorto === "igual" ? igualarNombreCorto(alcanzados, propuestas, planId.finales) : planCorto.cambios;
+  }, [conCorto, origenCorto, alcanzados, propuestas, planId, planCorto]);
 
   const cerrar = (siguienteAbierto: boolean) => {
     if (!siguienteAbierto) {
-      guardarUltimoTexto({ quitar, texto, posicion });
+      guardarUltimoTexto("idnumber", textoId);
+      guardarUltimoTexto("shortname", textoCorto);
       setAlcanceElegido(null);
+      setConCorto(false);
+      setOrigenCorto("igual");
     }
     onAbiertoChange(siguienteAbierto);
   };
 
-  const total = plan.cambios.length;
-  const omitidos = [
-    plan.yaLoTienen > 0 && `${cuantos(plan.yaLoTienen)} ya ${plan.yaLoTienen === 1 ? "tiene" : "tienen"} ese texto en esa posición`,
-    plan.sinTextoAQuitar > 0 &&
-      `${cuantos(plan.sinTextoAQuitar)} no ${plan.sinTextoAQuitar === 1 ? "tiene" : "tienen"} «${quitar.trim()}» ${posicion === "inicio" ? "al inicio" : "al final"}`,
-    plan.quedarianVacios > 0 && `${cuantos(plan.quedarianVacios)} solo ${plan.quedarianVacios === 1 ? "tiene" : "tienen"} el texto que se quita`,
-    plan.sinNumeroId > 0 && `${cuantos(plan.sinNumeroId)} sin Número ID`,
-  ].filter(Boolean);
+  const total = new Set([...planId.cambios, ...cambiosCorto].map(({ curso }) => curso.id)).size;
 
   return (
     <Sheet open={abierto} onOpenChange={cerrar}>
       <SheetContent side="right" className="w-full gap-0 overflow-y-auto sm:max-w-lg">
         <SheetHeader className="border-b">
-          <SheetTitle>Añadir o quitar texto del Número ID</SheetTitle>
+          <SheetTitle>Añadir o quitar texto</SheetTitle>
           <SheetDescription>
-            Cambia el inicio o el final del «Número ID propuesto» de varios cursos. No se ejecuta nada: después puedes revisar y
-            editar cualquier fila.
+            Cambia el inicio o el final del «Número ID propuesto» de varios cursos y, si quieres, su nombre corto. No se
+            ejecuta nada: después puedes revisar y editar cualquier fila.
           </SheetDescription>
         </SheetHeader>
 
         <div className="space-y-5 p-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="texto-quitado">Texto que se quita (opcional)</Label>
-            <Input
-              id="texto-quitado"
-              value={quitar}
-              onChange={(event) => setQuitar(event.target.value)}
-              placeholder="Ej. -01"
-              autoComplete="off"
-              className="font-mono"
-            />
-            <p className="text-xs text-muted-foreground">
-              Solo cambian los cursos que lo tengan exactamente así en la posición elegida; el resto no se toca.
-            </p>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="texto-anadido">Texto que se añade</Label>
-            <Input
-              id="texto-anadido"
-              value={texto}
-              onChange={(event) => setTexto(event.target.value)}
-              placeholder="Ej. -2026-01"
-              autoComplete="off"
-              className="font-mono"
-            />
-            <p className="text-xs text-muted-foreground">
-              Se añade tal cual: incluye el separador que quieras, como un guion. Déjalo vacío para solo quitar.
-            </p>
-          </div>
-
-          <Opciones
-            leyenda="En qué posición"
-            nombre="posicion-texto"
-            valor={posicion}
-            onCambiar={setPosicion}
-            opciones={[
-              { valor: "inicio", etiqueta: "Al inicio" },
-              { valor: "final", etiqueta: "Al final" },
-            ]}
-          />
-
-          <Opciones
+          <OpcionesRadio
             leyenda="A qué cursos"
             nombre="alcance-texto"
             valor={alcance}
@@ -155,60 +119,79 @@ export function AddTextPanel({
             ]}
           />
 
-          {total > 0 && (
-            <section className="space-y-2">
-              <h3 className="text-sm font-medium">Así quedarían</h3>
-              <ul className="divide-y rounded-lg border">
-                {plan.cambios.slice(0, MAX_EJEMPLOS).map(({ curso, antes, despues }) => (
-                  <li key={curso.id} className="space-y-0.5 px-3 py-2">
-                    <p className="truncate text-xs text-muted-foreground">{curso.fullname}</p>
-                    <p className="flex flex-wrap items-center gap-1.5 break-all font-mono text-xs">
-                      <span>{antes}</span>
-                      <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground" aria-label="pasa a" />
-                      <span className="font-semibold">{despues}</span>
-                    </p>
-                  </li>
-                ))}
-              </ul>
-              {total > MAX_EJEMPLOS && (
-                <p className="text-xs text-muted-foreground">y {total - MAX_EJEMPLOS} más.</p>
-              )}
-            </section>
-          )}
+          <section className="space-y-5 border-t pt-5" aria-labelledby="titulo-texto-numero-id">
+            <h2 id="titulo-texto-numero-id" className="text-sm font-semibold">
+              Número ID
+            </h2>
+            <EditorTexto campo="idnumber" valor={textoId} onCambiar={setTextoId} />
+            <EjemplosTexto campo="idnumber" cambios={planId.cambios} />
+            <AvisosTexto campo="idnumber" plan={planId} valor={textoId} />
+            {planId.cambios.length > 0 && (
+              <Advertencia>
+                Si un sistema externo empareja estos cursos por su Número ID, cambiarlo rompería ese vínculo. Confírmalo
+                antes de ejecutar.
+              </Advertencia>
+            )}
+          </section>
 
-          {omitidos.length > 0 && (
-            <p className="text-xs text-muted-foreground">No se tocan: {omitidos.join("; ")}.</p>
-          )}
+          <section className="space-y-5 border-t pt-5">
+            <div className="flex items-start gap-2.5">
+              <Checkbox
+                id="actualizar-nombre-corto"
+                checked={conCorto}
+                onCheckedChange={(valor) => setConCorto(valor === true)}
+                className="mt-0.5"
+              />
+              <Label htmlFor="actualizar-nombre-corto" className="text-sm font-semibold leading-snug">
+                Actualizar también el nombre corto
+              </Label>
+            </div>
 
-          {plan.demasiadoLargos > 0 && (
-            <p className="text-xs font-medium text-destructive">
-              {cuantos(plan.demasiadoLargos)} superaría{plan.demasiadoLargos !== 1 ? "n" : ""} los{" "}
-              {LONGITUD_MAXIMA_IDNUMBER} caracteres y no se podría{plan.demasiadoLargos !== 1 ? "n" : ""} ejecutar.
-            </p>
-          )}
-
-          {total > 0 && (
-            <p className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50/70 px-3 py-2.5 text-xs text-amber-900 dark:border-amber-700/50 dark:bg-amber-950/20 dark:text-amber-200">
-              <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              Si un sistema externo empareja estos cursos por su Número ID, cambiarlo rompería ese vínculo. Confírmalo
-              antes de ejecutar.
-            </p>
-          )}
+            {conCorto && (
+              <>
+                <OpcionesRadio
+                  leyenda="Qué nombre corto poner"
+                  nombre="origen-nombre-corto"
+                  valor={origenCorto}
+                  onCambiar={setOrigenCorto}
+                  opciones={[
+                    { valor: "igual", etiqueta: "El mismo que el Número ID" },
+                    { valor: "otro", etiqueta: "Otro: quitar o añadir texto al nombre corto actual" },
+                  ]}
+                />
+                {origenCorto === "otro" && (
+                  <EditorTexto campo="shortname" valor={textoCorto} onCambiar={setTextoCorto} />
+                )}
+                <EjemplosTexto campo="shortname" cambios={cambiosCorto} />
+                {origenCorto === "otro" && <AvisosTexto campo="shortname" plan={planCorto} valor={textoCorto} />}
+                {origenCorto === "igual" && cambiosCorto.length === 0 && (
+                  <p className="text-xs text-muted-foreground">Ningún nombre corto cambiaría.</p>
+                )}
+                {origenCorto === "igual" && cambiosCorto.length > 0 && (
+                  <Advertencia>
+                    El nombre corto se reemplaza entero: se pierde todo lo que no esté en el Número ID, como el horario o
+                    la convocatoria. Mira los ejemplos y guarda el CSV del resultado, que incluye los nombres anteriores.
+                  </Advertencia>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  Si después editas a mano un Número ID en la tabla, su nombre corto no cambia solo.
+                </p>
+              </>
+            )}
+          </section>
         </div>
 
         <SheetFooter className="sticky bottom-0 border-t bg-background">
           <p className="text-xs text-muted-foreground" aria-live="polite">
-            {!texto.trim() && !quitar.trim()
-              ? "Escribe un texto para ver cómo quedarían los cursos."
-              : total === 0
-                ? "Ningún curso cambiaría."
-                : `${cuantos(total)} cambiaría${total !== 1 ? "n" : ""} y quedaría${total !== 1 ? "n" : ""} seleccionado${total !== 1 ? "s" : ""}.`}
+            {total === 0
+              ? "Con estos datos ningún curso cambiaría."
+              : `${cuantosCursos(total)} cambiaría${total !== 1 ? "n" : ""} y quedaría${total !== 1 ? "n" : ""} seleccionado${total !== 1 ? "s" : ""}.`}
           </p>
           <Button
             type="button"
             disabled={total === 0}
             onClick={() => {
-              onAplicar(plan.cambios);
+              onAplicar({ idnumber: planId.cambios, shortname: cambiosCorto });
               cerrar(false);
             }}
           >
@@ -223,40 +206,11 @@ export function AddTextPanel({
   );
 }
 
-interface OpcionesProps<T extends string> {
-  leyenda: string;
-  nombre: string;
-  valor: T;
-  onCambiar: (valor: T) => void;
-  opciones: { valor: T; etiqueta: string; detalle?: number }[];
-}
-
-function Opciones<T extends string>({ leyenda, nombre, valor, onCambiar, opciones }: OpcionesProps<T>) {
+function Advertencia({ children }: { children: React.ReactNode }) {
   return (
-    <fieldset className="space-y-2">
-      <legend className="mb-2 text-sm font-medium">{leyenda}</legend>
-      {opciones.map((opcion) => (
-        <label
-          key={opcion.valor}
-          className={cn(
-            "flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-sm transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring",
-            valor === opcion.valor ? "border-primary bg-primary/5" : "hover:bg-muted/50",
-          )}
-        >
-          <input
-            type="radio"
-            name={nombre}
-            value={opcion.valor}
-            checked={valor === opcion.valor}
-            onChange={() => onCambiar(opcion.valor)}
-            className="h-3.5 w-3.5 accent-primary"
-          />
-          <span className="flex-1">{opcion.etiqueta}</span>
-          {opcion.detalle !== undefined && (
-            <span className="text-xs font-semibold tabular-nums">{opcion.detalle}</span>
-          )}
-        </label>
-      ))}
-    </fieldset>
+    <p className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50/70 px-3 py-2.5 text-xs text-amber-900 dark:border-amber-700/50 dark:bg-amber-950/20 dark:text-amber-200">
+      <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+      <span>{children}</span>
+    </p>
   );
 }

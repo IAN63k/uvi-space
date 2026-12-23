@@ -3,13 +3,15 @@
 import { useRef, type KeyboardEvent } from "react";
 import { AlertTriangle, ArrowDownToLine, BookOpen, Search, TriangleAlert, Undo2 } from "lucide-react";
 
+import { CampoPropuesta } from "@/components/numero-id/campo-propuesta";
 import { APARIENCIA_ESTADO, EstadoBadge, esFilaEnConflicto } from "@/components/numero-id/estado-badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { CampoBusqueda, FiltroCursos } from "@/lib/numero-id/filtro";
-import type { EstadoFila, FilaEvaluada, Lote } from "@/lib/numero-id/plan";
+import type { EstadoFila, FilaEvaluada, Lote, Propuestas } from "@/lib/numero-id/plan";
+import { CAMPOS, NOMBRE_CAMPO, type Campo } from "@/lib/numero-id/types";
 import type { AvisoValor } from "@/lib/numero-id/valor";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +31,7 @@ const ORDEN_ESTADOS: EstadoFila[] = [
   "ocupado",
   "sin-comprobar",
   "demasiado-largo",
+  "sin-nombre-corto",
 ];
 
 const TEXTO_AVISO: Record<AvisoValor, string> = {
@@ -43,11 +46,15 @@ interface CoursesTableProps {
   filtro: FiltroCursos;
   onFiltroChange: (filtro: FiltroCursos) => void;
   /** Texto tal como se escribió en cada campo; sin entrada, el valor actual. */
-  propuestas: ReadonlyMap<number, string>;
+  propuestas: Propuestas;
+  /** Muestra la columna para editar el nombre corto. */
+  conNombreCorto: boolean;
+  onConNombreCortoChange: (visible: boolean) => void;
   seleccion: ReadonlySet<number>;
   onSeleccionChange: (seleccion: Set<number>) => void;
-  onPropuestaChange: (courseId: number, valor: string) => void;
-  onRestablecer: (courseIds: number[]) => void;
+  onPropuestaChange: (campo: Campo, courseId: number, valor: string) => void;
+  /** Sin campo, restablece los dos. */
+  onRestablecer: (courseIds: number[], campo?: Campo) => void;
   soloLectura: boolean;
   mostrarCategoria: boolean;
 }
@@ -58,6 +65,8 @@ export function CoursesTable({
   filtro,
   onFiltroChange,
   propuestas,
+  conNombreCorto,
+  onConNombreCortoChange,
   seleccion,
   onSeleccionChange,
   onPropuestaChange,
@@ -83,7 +92,11 @@ export function CoursesTable({
     onSeleccionChange(siguiente);
   };
 
-  const campos = () => [...(contenedorRef.current?.querySelectorAll<HTMLInputElement>("input[data-propuesta]") ?? [])];
+  const campos = (campo?: Campo) => [
+    ...(contenedorRef.current?.querySelectorAll<HTMLInputElement>(
+      campo ? `input[data-propuesta="${campo}"]` : "input[data-propuesta]",
+    ) ?? []),
+  ];
 
   const enfocarCampo = (campo: HTMLInputElement | undefined) => {
     if (!campo) return;
@@ -96,17 +109,17 @@ export function CoursesTable({
   // visitado para que cada pulsación avance al siguiente.
   const irAlSiguienteConflicto = () => {
     const lista = campos();
-    const desde = lista.findIndex((campo) => campo.dataset.courseId === ultimoConflictoRef.current);
+    const desde = lista.findLastIndex((campo) => campo.dataset.courseId === ultimoConflictoRef.current);
     const enConflicto = (campo: HTMLInputElement) => campo.dataset.conflicto === "true";
     const siguiente = lista.slice(desde + 1).find(enConflicto) ?? lista.find(enConflicto);
     ultimoConflictoRef.current = siguiente?.dataset.courseId ?? null;
     enfocarCampo(siguiente);
   };
 
-  const alPulsarTecla = (event: KeyboardEvent<HTMLInputElement>, courseId: number) => {
-    const campo = event.currentTarget;
-    const lista = campos();
-    const indice = lista.indexOf(campo);
+  const alPulsarTecla = (event: KeyboardEvent<HTMLInputElement>, campo: Campo, courseId: number) => {
+    const entrada = event.currentTarget;
+    const lista = campos(campo);
+    const indice = lista.indexOf(entrada);
 
     if (event.key === "ArrowDown" || event.key === "Enter") {
       event.preventDefault();
@@ -116,11 +129,12 @@ export function CoursesTable({
       enfocarCampo(lista[indice - 1]);
     } else if (event.key === "Escape") {
       event.preventDefault();
-      onPropuestaChange(courseId, campo.dataset.alEnfocar ?? campo.value);
+      onPropuestaChange(campo, courseId, entrada.dataset.alEnfocar ?? entrada.value);
     }
   };
 
-  const conEdicion = [...seleccion].filter((id) => propuestas.has(id));
+  const conEdicion = [...seleccion].filter((id) => CAMPOS.some((campo) => propuestas[campo].has(id)));
+  const hayCambioDeCorto = lote.filas.some((fila) => fila.cambiaCampo.shortname);
 
   return (
     <div className="space-y-4">
@@ -210,12 +224,26 @@ export function CoursesTable({
         ))}
       </div>
 
-      <p className="text-xs text-muted-foreground" aria-live="polite">
-        Mostrando <span className="font-semibold tabular-nums text-foreground">{visibles.length}</span> de{" "}
-        {lote.filas.length} cursos ·{" "}
-        <span className="font-semibold tabular-nums text-foreground">{seleccion.size}</span> seleccionado
-        {seleccion.size !== 1 ? "s" : ""} para ejecutar
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <p className="text-xs text-muted-foreground" aria-live="polite">
+          Mostrando <span className="font-semibold tabular-nums text-foreground">{visibles.length}</span> de{" "}
+          {lote.filas.length} cursos ·{" "}
+          <span className="font-semibold tabular-nums text-foreground">{seleccion.size}</span> seleccionado
+          {seleccion.size !== 1 ? "s" : ""} para ejecutar
+        </p>
+        {/* Con cambios pendientes no se puede ocultar: se ejecutarían sin verse. */}
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id="editar-nombre-corto"
+            checked={conNombreCorto}
+            onCheckedChange={(valor) => onConNombreCortoChange(valor === true)}
+            disabled={soloLectura || hayCambioDeCorto}
+          />
+          <Label htmlFor="editar-nombre-corto" className="text-xs font-normal">
+            Editar el nombre corto
+          </Label>
+        </div>
+      </div>
 
       {visibles.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center">
@@ -231,7 +259,7 @@ export function CoursesTable({
         </div>
       ) : (
         <div ref={contenedorRef}>
-          <Table containerClassName="max-h-[36rem] rounded-lg border" className="min-w-[60rem]">
+          <Table containerClassName="max-h-[36rem] rounded-lg border" className={conNombreCorto ? "min-w-[76rem]" : "min-w-[60rem]"}>
             <TableHeader className="sticky top-0 z-10 bg-muted">
               <TableRow>
                 <TableHead className="w-10 pl-4">
@@ -248,6 +276,7 @@ export function CoursesTable({
                 <TableHead>Nombre corto</TableHead>
                 <TableHead>Número ID actual</TableHead>
                 <TableHead className="w-64">Número ID propuesto</TableHead>
+                {conNombreCorto && <TableHead className="w-72">Nombre corto propuesto</TableHead>}
                 <TableHead className="w-52">Estado</TableHead>
               </TableRow>
             </TableHeader>
@@ -257,15 +286,15 @@ export function CoursesTable({
                   key={fila.curso.id}
                   fila={fila}
                   lote={lote}
-                  texto={propuestas.get(fila.curso.id) ?? fila.curso.idnumber}
-                  editada={propuestas.has(fila.curso.id) && fila.cambia}
+                  propuestas={propuestas}
+                  conNombreCorto={conNombreCorto}
                   seleccionada={seleccion.has(fila.curso.id)}
                   soloLectura={soloLectura}
                   mostrarCategoria={mostrarCategoria}
                   onSeleccionar={(marcar) => alternarSeleccion([fila.curso.id], marcar)}
-                  onCambiar={(valor) => onPropuestaChange(fila.curso.id, valor)}
-                  onRestablecer={() => onRestablecer([fila.curso.id])}
-                  onTecla={(event) => alPulsarTecla(event, fila.curso.id)}
+                  onCambiar={(campo, valor) => onPropuestaChange(campo, fila.curso.id, valor)}
+                  onRestablecer={(campo) => onRestablecer([fila.curso.id], campo)}
+                  onTecla={(event, campo) => alPulsarTecla(event, campo, fila.curso.id)}
                 />
               ))}
             </TableBody>
@@ -275,7 +304,7 @@ export function CoursesTable({
 
       {!soloLectura && (
         <p className="text-[11px] text-muted-foreground/80">
-          En el campo propuesto: ↑ ↓ o Enter cambian de fila · Esc deshace lo escrito desde que entraste al campo.
+          En los campos propuestos: ↑ ↓ o Enter cambian de fila · Esc deshace lo escrito desde que entraste al campo.
         </p>
       )}
     </div>
@@ -315,22 +344,22 @@ function ChipFiltro({
 interface FilaCursoProps {
   fila: FilaEvaluada;
   lote: Lote;
-  texto: string;
-  editada: boolean;
+  propuestas: Propuestas;
+  conNombreCorto: boolean;
   seleccionada: boolean;
   soloLectura: boolean;
   mostrarCategoria: boolean;
   onSeleccionar: (marcar: boolean) => void;
-  onCambiar: (valor: string) => void;
-  onRestablecer: () => void;
-  onTecla: (event: KeyboardEvent<HTMLInputElement>) => void;
+  onCambiar: (campo: Campo, valor: string) => void;
+  onRestablecer: (campo: Campo) => void;
+  onTecla: (event: KeyboardEvent<HTMLInputElement>, campo: Campo) => void;
 }
 
 function FilaCurso({
   fila,
   lote,
-  texto,
-  editada,
+  propuestas,
+  conNombreCorto,
   seleccionada,
   soloLectura,
   mostrarCategoria,
@@ -342,6 +371,20 @@ function FilaCurso({
   const { curso } = fila;
   const enConflicto = esFilaEnConflicto(fila);
   const nombre = `${curso.shortname} (${curso.id})`;
+
+  const campo = (cual: Campo) => ({
+    campo: cual,
+    courseId: curso.id,
+    nombre,
+    texto: propuestas[cual].get(curso.id) ?? curso[cual],
+    cambia: fila.cambiaCampo[cual],
+    editada: propuestas[cual].has(curso.id) && fila.cambiaCampo[cual],
+    enConflicto: enConflicto && fila.campoEnConflicto === cual,
+    soloLectura,
+    onCambiar: (valor: string) => onCambiar(cual, valor),
+    onRestablecer: () => onRestablecer(cual),
+    onTecla: (event: KeyboardEvent<HTMLInputElement>) => onTecla(event, cual),
+  });
 
   return (
     <TableRow
@@ -380,43 +423,7 @@ function FilaCurso({
         )}
       </TableCell>
       <TableCell className="align-top">
-        <div className="flex items-center gap-1">
-          <input
-            data-propuesta
-            data-course-id={curso.id}
-            data-conflicto={enConflicto}
-            value={texto}
-            readOnly={soloLectura}
-            onFocus={(event) => {
-              event.currentTarget.dataset.alEnfocar = event.currentTarget.value;
-            }}
-            onChange={(event) => onCambiar(event.target.value)}
-            onBlur={(event) => {
-              const recortado = event.target.value.trim();
-              if (recortado !== event.target.value) onCambiar(recortado);
-            }}
-            onKeyDown={onTecla}
-            aria-label={`Número ID propuesto para ${nombre}`}
-            aria-invalid={enConflicto || undefined}
-            spellCheck={false}
-            autoComplete="off"
-            className={cn(
-              "h-8 w-full min-w-[11rem] rounded-md border bg-background px-2 font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring read-only:bg-muted/40",
-              enConflicto ? "border-destructive/60" : fila.cambia ? "border-primary/50" : "border-input",
-            )}
-          />
-          {editada && !soloLectura && (
-            <button
-              type="button"
-              onClick={onRestablecer}
-              aria-label={`Restablecer el Número ID actual de ${nombre}`}
-              title="Restablecer el valor actual"
-              className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Undo2 className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
+        <CampoPropuesta {...campo("idnumber")} />
         {fila.avisos.map((aviso) => (
           <span key={aviso} className="mt-0.5 flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-400">
             <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden />
@@ -424,6 +431,11 @@ function FilaCurso({
           </span>
         ))}
       </TableCell>
+      {conNombreCorto && (
+        <TableCell className="align-top">
+          <CampoPropuesta {...campo("shortname")} />
+        </TableCell>
+      )}
       <TableCell className="align-top pt-2">
         <EstadoBadge fila={fila} />
         <DetalleEstado fila={fila} lote={lote} />
@@ -443,21 +455,21 @@ function DetalleEstado({ fila, lote }: { fila: FilaEvaluada; lote: Lote }) {
   if (fila.estado === "duplicado") {
     return (
       <span className={cn(clase, "text-destructive")}>
-        Mismo valor que {fila.conflictoCon.map((id) => referencia(lote, id)).join(", ")}
+        Mismo {NOMBRE_CAMPO[fila.campoEnConflicto]} que {fila.conflictoCon.map((id) => referencia(lote, id)).join(", ")}
       </span>
     );
   }
   if (fila.estado === "circular") {
     return (
       <span className={cn(clase, "text-destructive")}>
-        Su valor lo tiene {fila.conflictoCon.map((id) => referencia(lote, id)).join(", ")}, que a su vez espera este
+        Su {NOMBRE_CAMPO[fila.campoEnConflicto]} lo tiene {fila.conflictoCon.map((id) => referencia(lote, id)).join(", ")}, que a su vez espera este
       </span>
     );
   }
   if (fila.estado === "ocupado") {
     return (
       <span className={cn(clase, "text-destructive")}>
-        Lo tiene {fila.ocupantes.map((o) => `${o.id} · ${o.shortname}`).join(", ")}
+        Ese {NOMBRE_CAMPO[fila.campoEnConflicto]} lo tiene {fila.ocupantes.map((o) => `${o.id} · ${o.shortname}`).join(", ")}
       </span>
     );
   }
@@ -465,7 +477,7 @@ function DetalleEstado({ fila, lote }: { fila: FilaEvaluada; lote: Lote }) {
     return <span className={cn(clase, "text-amber-700 dark:text-amber-400")}>{fila.errorComprobacion}</span>;
   }
   if (fila.estado === "demasiado-largo") {
-    return <span className={cn(clase, "text-destructive")}>{[...fila.propuesto].length} caracteres</span>;
+    return <span className={cn(clase, "text-destructive")}>{NOMBRE_CAMPO[fila.campoEnConflicto]}: {[...fila.propuesto[fila.campoEnConflicto]].length} caracteres</span>;
   }
   if (fila.cambia && !fila.seleccionada) {
     return <span className={cn(clase, "text-muted-foreground")}>No seleccionado: no se ejecutará</span>;

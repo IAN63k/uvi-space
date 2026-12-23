@@ -1,14 +1,21 @@
 import { NextResponse } from "next/server";
 
 import { mapConConcurrencia } from "@/lib/moodle/concurrency";
-import { getCoursesByIdnumber } from "@/lib/moodle/moodle.service";
+import { getCoursesByUniqueField } from "@/lib/moodle/moodle.service";
 import { sinToken } from "@/lib/moodle/sanitize";
-import { MAX_VALORES_POR_COMPROBACION, type ResultadoComprobacion } from "@/lib/numero-id/types";
-import { excedeLongitud, normalizarIdnumber } from "@/lib/numero-id/valor";
+import {
+  CAMPOS,
+  MAX_VALORES_POR_COMPROBACION,
+  NOMBRE_CAMPO,
+  type Campo,
+  type ResultadoComprobacion,
+} from "@/lib/numero-id/types";
+import { LONGITUD_MAXIMA, excedeLongitud, normalizarValor } from "@/lib/numero-id/valor";
 
 type RequestBody = {
   moodleUrl: string;
   token: string;
+  campo: Campo;
   valores: string[];
 };
 
@@ -16,13 +23,15 @@ const CONCURRENCIA = 3;
 
 /** Devuelve el error del primer valor inválido, o null.
  *  Un valor que no llega como cadena se rechaza: no se convierte. */
-function errorDeValores(valores: unknown[]): string | null {
+function errorDeValores(campo: Campo, valores: unknown[]): string | null {
   for (const [indice, valor] of valores.entries()) {
-    if (typeof valor !== "string") return `Valor ${indice + 1}: el Número ID debe enviarse como texto`;
-    if (valor === "" || valor !== normalizarIdnumber(valor)) {
+    if (typeof valor !== "string") return `Valor ${indice + 1}: el ${NOMBRE_CAMPO[campo]} debe enviarse como texto`;
+    if (valor === "" || valor !== normalizarValor(valor)) {
       return `Valor ${indice + 1}: vacío o con espacios al inicio o al final`;
     }
-    if (excedeLongitud(valor)) return `Valor ${indice + 1}: supera los 100 caracteres`;
+    if (excedeLongitud(valor, campo)) {
+      return `Valor ${indice + 1}: supera los ${LONGITUD_MAXIMA[campo]} caracteres`;
+    }
   }
   return null;
 }
@@ -36,7 +45,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ message: "Cuerpo de solicitud inválido" }, { status: 400 });
   }
 
-  const { moodleUrl, token, valores } = body;
+  const { moodleUrl, token, campo, valores } = body;
 
   if (!moodleUrl || typeof moodleUrl !== "string" || !moodleUrl.trim()) {
     return NextResponse.json({ message: "Falta la URL de Moodle" }, { status: 400 });
@@ -44,6 +53,10 @@ export async function POST(request: Request) {
 
   if (!token || typeof token !== "string" || !token.trim()) {
     return NextResponse.json({ message: "Falta el token de la API de Moodle" }, { status: 400 });
+  }
+
+  if (!campo || !CAMPOS.includes(campo)) {
+    return NextResponse.json({ message: "Falta el campo que se comprueba o no es válido" }, { status: 400 });
   }
 
   if (!Array.isArray(valores) || valores.length === 0) {
@@ -57,7 +70,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const error = errorDeValores(valores);
+  const error = errorDeValores(campo, valores);
   if (error) return NextResponse.json({ message: error }, { status: 400 });
 
   const url = moodleUrl.trim();
@@ -69,7 +82,7 @@ export async function POST(request: Request) {
     CONCURRENCIA,
     async (valor): Promise<ResultadoComprobacion> => {
       try {
-        const cursos = await getCoursesByIdnumber(url, tkn, valor);
+        const cursos = await getCoursesByUniqueField(url, tkn, campo, valor);
         return {
           valor,
           ocupantes: cursos.map((curso) => ({

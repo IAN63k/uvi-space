@@ -7,8 +7,8 @@
  *  /api/moodle/update-courses-batch ya cometen ese error; este módulo no las usa.
  *  Cualquier comparación se hace entre cadenas con `===`. */
 
-/** Longitud de la columna mdl_course.idnumber (varchar(100), en caracteres). */
-export const LONGITUD_MAXIMA_IDNUMBER = 100;
+/** Longitud de las columnas de mdl_course, en caracteres. */
+export const LONGITUD_MAXIMA = { idnumber: 100, shortname: 255 } as const;
 
 export type AvisoValor = "espacios-internos" | "caracteres-inusuales";
 
@@ -16,7 +16,7 @@ const CARACTERES_HABITUALES = /^[A-Za-z0-9_.\-/\s]*$/;
 const MARCAS_DIACRITICAS = /[̀-ͯ]/g;
 
 /** Recorta espacios al inicio y al final. No toca nada más. */
-export function normalizarIdnumber(valor: string): string {
+export function normalizarValor(valor: string): string {
   return valor.trim();
 }
 
@@ -31,8 +31,8 @@ export function claveDeUnicidad(valor: string): string {
 }
 
 /** Cuenta caracteres, no unidades UTF-16, igual que la columna de MySQL. */
-export function excedeLongitud(valor: string): boolean {
-  return [...valor].length > LONGITUD_MAXIMA_IDNUMBER;
+export function excedeLongitud(valor: string, campo: keyof typeof LONGITUD_MAXIMA): boolean {
+  return [...valor].length > LONGITUD_MAXIMA[campo];
 }
 
 /** Avisos que no bloquean: el valor es válido para Moodle, pero poco habitual. */
