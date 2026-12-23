@@ -107,39 +107,37 @@ export function IdnumberPreview({
         </div>
       )}
 
-      <div className="max-h-[24rem] overflow-auto rounded-lg border">
-        <Table className="min-w-[40rem]">
-          <TableHeader className="sticky top-0 z-10 bg-muted">
-            <TableRow>
-              <TableHead>Curso</TableHead>
-              <TableHead>Actual → propuesto</TableHead>
-              <TableHead className="w-44">Acción</TableHead>
+      <Table containerClassName="max-h-[24rem] rounded-lg border" className="min-w-[40rem]">
+        <TableHeader className="sticky top-0 z-10 bg-muted">
+          <TableRow>
+            <TableHead>Curso</TableHead>
+            <TableHead>Actual → propuesto</TableHead>
+            <TableHead className="w-44">Acción</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {ordenarParaRevision(seleccionadas).map((fila) => (
+            <TableRow key={fila.curso.id}>
+              <TableCell className="align-top">
+                <span className="block text-sm leading-snug">{fila.curso.fullname}</span>
+                <span className="block font-mono text-[11px] text-muted-foreground">
+                  {fila.curso.id} · {fila.curso.shortname}
+                </span>
+              </TableCell>
+              <TableCell className="align-top">
+                <span className="inline-flex flex-wrap items-center gap-1.5 font-mono text-xs">
+                  <ValorId valor={fila.curso.idnumber} />
+                  <ArrowRight className="h-3 w-3 text-muted-foreground" aria-label="pasa a" />
+                  <ValorId valor={fila.propuesto} destacado={fila.cambia} />
+                </span>
+              </TableCell>
+              <TableCell className="align-top">
+                <Accion fila={fila} />
+              </TableCell>
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {ordenarParaRevision(seleccionadas).map((fila) => (
-              <TableRow key={fila.curso.id}>
-                <TableCell className="align-top">
-                  <span className="block text-sm leading-snug">{fila.curso.fullname}</span>
-                  <span className="block font-mono text-[11px] text-muted-foreground">
-                    {fila.curso.id} · {fila.curso.shortname}
-                  </span>
-                </TableCell>
-                <TableCell className="align-top">
-                  <span className="inline-flex flex-wrap items-center gap-1.5 font-mono text-xs">
-                    <ValorId valor={fila.curso.idnumber} />
-                    <ArrowRight className="h-3 w-3 text-muted-foreground" aria-label="pasa a" />
-                    <ValorId valor={fila.propuesto} destacado={fila.cambia} />
-                  </span>
-                </TableCell>
-                <TableCell className="align-top">
-                  <Accion fila={fila} />
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+          ))}
+        </TableBody>
+      </Table>
 
       <div className="flex flex-wrap items-center gap-2">
         <Button

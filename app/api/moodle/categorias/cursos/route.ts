@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { sinToken } from "@/lib/moodle/sanitize";
-import { consultarCursos } from "@/lib/numero-id/consultar-cursos";
+import { consultarCursosDeCategoria } from "@/lib/moodle/cursos-de-categoria";
 
 type RequestBody = {
   moodleUrl: string;
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
   const tkn = token.trim();
 
   try {
-    const respuesta = await consultarCursos({
+    const respuesta = await consultarCursosDeCategoria({
       moodleUrl: moodleUrl.trim(),
       token: tkn,
       categoryId: categoryId as number,

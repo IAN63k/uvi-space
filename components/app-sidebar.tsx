@@ -40,6 +40,7 @@ const reportNavItems: NavItem[] = [
       { label: "Configuración de contenido", href: "/reportes/revision-cursos/contenido" },
     ],
   },
+  { label: "Cursos por categoría", href: "/reportes/cursos-categoria", shortLabel: "CC" },
   { label: "Consultas de usuarios", href: "/reportes/consultas-usuarios", shortLabel: "CU" },
   { label: "Inglés", href: "/reportes/ingles", shortLabel: "IN" },
   { label: "Institucionales", href: "/reportes/institucionales", shortLabel: "IT" },

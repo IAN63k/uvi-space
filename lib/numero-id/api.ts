@@ -7,20 +7,8 @@ import {
   type AplicarResponse,
   type CambioIdnumber,
   type ComprobarResponse,
-  type CursosResponse,
   type ResultadoComprobacion,
 } from "./types";
-
-export function consultarCursos(
-  config: MoodleConfig,
-  categoryId: number,
-  incluirSubcategorias: boolean,
-): Promise<CursosResponse> {
-  return postMoodleJson<CursosResponse>("/api/moodle/numero-id/cursos", config, {
-    categoryId,
-    incluirSubcategorias,
-  });
-}
 
 /** Comprueba en tandas para mostrar progreso y no agotar el tiempo de una sola
  *  petición. Si una tanda falla entera, sus valores vuelven con el error: la
