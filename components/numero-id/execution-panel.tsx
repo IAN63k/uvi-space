@@ -18,7 +18,7 @@ import type { MoodleConfig } from "@/lib/encrypted-local-storage";
 import { descargarResultado } from "@/lib/numero-id/csv";
 import { ejecutarLote, falloTotalPorPermisos } from "@/lib/numero-id/ejecutar-lote";
 import { esEjecutable, type Lote } from "@/lib/numero-id/plan";
-import type { ResultadoCurso } from "@/lib/numero-id/types";
+import { CAMPOS, NOMBRE_CAMPO, type Campo, type ResultadoCurso } from "@/lib/numero-id/types";
 import { cn } from "@/lib/utils";
 
 interface ExecutionPanelProps {
@@ -66,7 +66,7 @@ export function ExecutionPanel({ config, lote: loteActual, onCancelar, onFinaliz
         <div
           className="h-2 overflow-hidden rounded-full bg-muted"
           role="progressbar"
-          aria-label="Progreso del cambio de Número ID"
+          aria-label="Progreso de los cambios"
           aria-valuemin={0}
           aria-valuemax={lote.cambios}
           aria-valuenow={procesados}
@@ -92,7 +92,8 @@ function Confirmacion({
   onCancelar: () => void;
   onConfirmar: () => void;
 }) {
-  const conDuenoExterno = lote.filas.filter((fila) => esEjecutable(fila) && fila.posibleDuenoExterno).length;
+  const conDuenoExterno = lote.filas.filter((fila) => esEjecutable(fila) && fila.cambiaCampo.idnumber && fila.posibleDuenoExterno).length;
+  const campos = CAMPOS.filter((campo) => lote.cambiosPorCampo[campo] > 0);
   const destructivo = lote.vaciados > 0 || conDuenoExterno > 0;
 
   return (
@@ -117,15 +118,23 @@ function Confirmacion({
             <TriangleAlert className="h-4 w-4" />
           </div>
           <h2 id="titulo-confirmar-idnumber" className="text-sm font-semibold">
-            Confirmar cambio de Número ID
+            Confirmar cambio de {campos.map((campo) => NOMBRE_CAMPO[campo]).join(" y ")}
           </h2>
         </div>
 
         <div className="space-y-3 px-5 py-5 text-sm">
           <p>
-            Se va a escribir el Número ID de <span className="font-semibold">{lote.cambios}</span>{" "}
+            Se va a escribir en <span className="font-semibold">{lote.cambios}</span>{" "}
             {plural(lote.cambios, "curso", "cursos")}. No se toca ningún otro campo.
           </p>
+          <ul className="list-inside list-disc text-xs">
+            {campos.map((campo) => (
+              <li key={campo}>
+                Cambia el {NOMBRE_CAMPO[campo]} de {lote.cambiosPorCampo[campo]}{" "}
+                {plural(lote.cambiosPorCampo[campo], "curso", "cursos")}
+              </li>
+            ))}
+          </ul>
 
           {destructivo && (
             <ul className="space-y-1 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-xs text-destructive">
@@ -161,6 +170,8 @@ function Confirmacion({
   );
 }
 
+const cambia = (r: ResultadoCurso, campo: Campo) => r.anterior[campo] !== r.esperado[campo];
+
 function Resultado({
   resultados,
   onVolverALaTabla,
@@ -172,6 +183,7 @@ function Resultado({
   const omitidos = resultados.filter((r) => r.estado === "omitido").length;
   const errores = resultados.filter((r) => r.estado === "error").length;
   const sinPermiso = falloTotalPorPermisos(resultados);
+  const conCorto = resultados.some((r) => cambia(r, "shortname"));
   const primerError = resultados.find((r) => r.estado === "error");
 
   return (
@@ -180,13 +192,22 @@ function Resultado({
         <div role="alert" className="space-y-2 rounded-lg border-2 border-destructive bg-destructive/5 px-4 py-3 text-destructive">
           <p className="flex items-center gap-2 text-sm font-semibold">
             <KeyRound className="h-4 w-4 shrink-0" />
-            El token no tiene permiso para cambiar el Número ID: no se aplicó ningún cambio
+            El token no tiene permiso para hacer estos cambios: no se aplicó ninguno
           </p>
           <p className="text-xs">
             {errores === 1 ? "El curso falló" : `Los ${errores} cursos fallaron`} por este motivo. El usuario del
-            token necesita la capacidad{" "}
-            <code className="font-mono">moodle/course:changeidnumber</code> (además de{" "}
-            <code className="font-mono">moodle/course:update</code>) en estos cursos, y el servicio web debe incluir{" "}
+            token necesita en estos cursos <code className="font-mono">moodle/course:update</code>
+            {resultados.some((r) => cambia(r, "idnumber")) && (
+              <>
+                , <code className="font-mono">moodle/course:changeidnumber</code> para el Número ID
+              </>
+            )}
+            {conCorto && (
+              <>
+                , <code className="font-mono">moodle/course:changeshortname</code> para el nombre corto
+              </>
+            )}
+            , y el servicio web debe incluir{" "}
             <code className="font-mono">core_course_update_courses</code>.
           </p>
           {primerError?.detalle && (
@@ -213,11 +234,12 @@ function Resultado({
         )}
       </div>
 
-      <Table containerClassName="max-h-[28rem] rounded-lg border" className="min-w-[44rem]">
+      <Table containerClassName="max-h-[28rem] rounded-lg border" className={conCorto ? "min-w-[64rem]" : "min-w-[44rem]"}>
         <TableHeader className="sticky top-0 z-10 bg-muted">
           <TableRow>
             <TableHead>Curso</TableHead>
-            <TableHead>Anterior → propuesto</TableHead>
+            <TableHead>Número ID: anterior → propuesto</TableHead>
+            {conCorto && <TableHead>Nombre corto: anterior → propuesto</TableHead>}
             <TableHead>En Moodle</TableHead>
             <TableHead className="w-72">Resultado</TableHead>
           </TableRow>
@@ -226,18 +248,25 @@ function Resultado({
           {resultados.map((resultado) => (
             <TableRow key={resultado.courseId}>
               <TableCell className="align-top">
-                <span className="block font-mono text-xs">{resultado.shortname}</span>
+                <span className="block font-mono text-xs">{resultado.anterior.shortname}</span>
                 <span className="block text-[11px] text-muted-foreground">{resultado.courseId}</span>
               </TableCell>
-              <TableCell className="align-top font-mono text-xs">
-                {resultado.anterior || <span className="font-sans text-muted-foreground/70">vacío</span>} →{" "}
-                {resultado.esperado || <span className="font-sans text-muted-foreground/70">vacío</span>}
+              <TableCell className="whitespace-normal break-all align-top font-mono text-xs">
+                <Valor texto={resultado.anterior.idnumber} /> → <Valor texto={resultado.esperado.idnumber} />
               </TableCell>
-              <TableCell className="align-top font-mono text-xs">
+              {conCorto && (
+                <TableCell className="whitespace-normal break-all align-top font-mono text-xs">
+                  {resultado.anterior.shortname} → <Valor texto={resultado.esperado.shortname} />
+                </TableCell>
+              )}
+              <TableCell className="whitespace-normal break-all align-top font-mono text-xs">
                 {resultado.verificado === null ? (
                   <span className="font-sans text-muted-foreground/70">—</span>
                 ) : (
-                  resultado.verificado || <span className="font-sans text-muted-foreground/70">vacío</span>
+                  <>
+                    <Valor texto={resultado.verificado.idnumber} />
+                    {conCorto && <span className="block">{resultado.verificado.shortname}</span>}
+                  </>
                 )}
               </TableCell>
               <TableCell className="align-top text-xs">
@@ -254,6 +283,10 @@ function Resultado({
       </Button>
     </div>
   );
+}
+
+function Valor({ texto }: { texto: string }) {
+  return texto ? <>{texto}</> : <span className="font-sans text-muted-foreground/70">vacío</span>;
 }
 
 function EstadoResultado({ resultado, resumirPermisos }: { resultado: ResultadoCurso; resumirPermisos: boolean }) {

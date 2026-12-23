@@ -1,9 +1,17 @@
 import { mapConConcurrencia } from "@/lib/moodle/concurrency";
-import { MoodleApiError, getCoursesByIds, updateCourseIdnumber } from "@/lib/moodle/moodle.service";
+import { MoodleApiError, getCoursesByIds, updateCourseCodes } from "@/lib/moodle/moodle.service";
 import { sinToken } from "@/lib/moodle/sanitize";
+import { nombreSinEscapar } from "@/lib/moodle/texto";
 import type { MoodleWarning } from "@/lib/moodle/types";
 
-import type { CambioIdnumber, MotivoFallo, ResultadoAplicacion } from "./types";
+import {
+  CAMPOS,
+  NOMBRE_CAMPO,
+  type CambioCurso,
+  type MotivoFallo,
+  type ResultadoAplicacion,
+  type ValoresCurso,
+} from "./types";
 
 /** Moodle es un servidor compartido: nunca más de 3 llamadas en vuelo. */
 const CONCURRENCIA = 3;
@@ -11,31 +19,31 @@ const CONCURRENCIA = 3;
 /** errorcode de Moodle que significan «el token no puede hacer esto». No se
  *  clasifica por el mensaje: está traducido al idioma de la instancia. */
 const CODIGOS_DE_PERMISO = new Set(["nopermissions", "accessexception"]);
-const CODIGO_OCUPADO = "courseidnumbertaken";
+const CODIGOS_DE_OCUPADO = new Set(["courseidnumbertaken", "shortnametaken"]);
 
 interface AplicarParams {
   moodleUrl: string;
   token: string;
-  cambios: CambioIdnumber[];
+  cambios: CambioCurso[];
 }
 
 interface Escritura {
-  cambio: CambioIdnumber;
+  cambio: CambioCurso;
   /** null: Moodle respondió sin `warnings` reconocibles. */
   warnings: MoodleWarning[] | null;
   excepcion?: { mensaje: string; errorcode?: string };
 }
 
-type Lectura = { ok: true; valores: Map<number, string> } | { ok: false; error: string };
+type Lectura = { ok: true; valores: Map<number, ValoresCurso> } | { ok: false; error: string };
 
 function motivoPorCodigo(codigo: string | undefined): MotivoFallo {
   if (codigo && CODIGOS_DE_PERMISO.has(codigo)) return "permisos";
-  return codigo === CODIGO_OCUPADO ? "ocupado" : "moodle";
+  return codigo && CODIGOS_DE_OCUPADO.has(codigo) ? "ocupado" : "moodle";
 }
 
-async function escribir({ moodleUrl, token }: AplicarParams, cambio: CambioIdnumber): Promise<Escritura> {
+async function escribir({ moodleUrl, token }: AplicarParams, cambio: CambioCurso): Promise<Escritura> {
   try {
-    const warnings = await updateCourseIdnumber(moodleUrl, token, cambio.courseId, cambio.idnumber);
+    const warnings = await updateCourseCodes(moodleUrl, token, cambio.courseId, cambio);
     return { cambio, warnings };
   } catch (err) {
     const mensaje = err instanceof Error ? err.message : "Error desconocido de Moodle";
@@ -48,7 +56,15 @@ async function escribir({ moodleUrl, token }: AplicarParams, cambio: CambioIdnum
 async function releer({ moodleUrl, token }: AplicarParams, courseIds: number[]): Promise<Lectura> {
   try {
     const cursos = await getCoursesByIds(moodleUrl, token, courseIds);
-    return { ok: true, valores: new Map(cursos.map((curso) => [curso.id, curso.idnumber ?? ""])) };
+    return {
+      ok: true,
+      valores: new Map(
+        cursos.map((curso) => [
+          curso.id,
+          { idnumber: curso.idnumber ?? "", shortname: nombreSinEscapar(curso.shortname) },
+        ]),
+      ),
+    };
   } catch (err) {
     const mensaje = err instanceof Error ? err.message : "Error desconocido de Moodle";
     return { ok: false, error: sinToken(mensaje, token) };
@@ -58,11 +74,11 @@ async function releer({ moodleUrl, token }: AplicarParams, courseIds: number[]):
 /** Decide el estado de un curso. Orden de las reglas:
  *  1. Excepción → error.
  *  2. Cualquier warning → error, aunque la relectura muestre el valor esperado.
- *  3. Sin rechazo, solo es «aplicado» si la relectura confirma el valor exacto
- *     (comparación de cadenas). Si no se pudo releer, no se da por aplicado. */
+ *  3. Sin rechazo, solo es «aplicado» si la relectura confirma el valor exacto de
+ *     todos los campos enviados (comparación de cadenas). Si no se pudo releer, no se da por aplicado. */
 function clasificar({ cambio, warnings, excepcion }: Escritura, lectura: Lectura): ResultadoAplicacion {
   const verificado = lectura.ok ? (lectura.valores.get(cambio.courseId) ?? null) : null;
-  const base = { courseId: cambio.courseId, esperado: cambio.idnumber, verificado };
+  const base = { courseId: cambio.courseId, verificado };
 
   if (excepcion) {
     return { ...base, estado: "error", motivo: motivoPorCodigo(excepcion.errorcode), detalle: excepcion.mensaje };
@@ -95,14 +111,19 @@ function clasificar({ cambio, warnings, excepcion }: Escritura, lectura: Lectura
     };
   }
 
-  if (verificado !== cambio.idnumber) {
-    const enMoodle = verificado === "" ? "está vacío" : `es «${verificado}»`;
-    const esperado = cambio.idnumber === "" ? "vacío" : `«${cambio.idnumber}»`;
+  const diferencias = CAMPOS.flatMap((campo) => {
+    const esperado = cambio[campo];
+    if (esperado === undefined || esperado === verificado[campo]) return [];
+    const enMoodle = verificado[campo] === "" ? "está vacío" : `es «${verificado[campo]}»`;
+    return [`su ${NOMBRE_CAMPO[campo]} ${enMoodle} y se esperaba ${esperado === "" ? "vacío" : `«${esperado}»`}`];
+  });
+
+  if (diferencias.length > 0) {
     return {
       ...base,
       estado: "error",
       motivo: "no-verificado",
-      detalle: `Moodle no reportó error, pero al releer el curso su Número ID ${enMoodle}; se esperaba ${esperado}.`,
+      detalle: `Moodle no reportó error, pero al releer el curso ${diferencias.join("; ")}.`,
     };
   }
 
