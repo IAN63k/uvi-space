@@ -29,9 +29,17 @@ import type { CursosDeCategoriaResponse } from "@/lib/moodle/types";
 import { comprobarValores } from "@/lib/numero-id/api";
 import type { CambioTexto } from "@/lib/numero-id/anadir-texto";
 import { SIN_FILTRO, filtrarFilas, hayFiltro, type FiltroCursos } from "@/lib/numero-id/filtro";
-import { copiarNombreCorto, evaluarLote, filasAlcanzadas, type ModoCopia } from "@/lib/numero-id/plan";
-import type { ResultadoComprobacion } from "@/lib/numero-id/types";
-import { normalizarIdnumber } from "@/lib/numero-id/valor";
+import {
+  claveDeComprobacion,
+  copiarNombreCorto,
+  evaluarLote,
+  filasAlcanzadas,
+  valoresDe,
+  type ModoCopia,
+  type Propuestas,
+} from "@/lib/numero-id/plan";
+import { CAMPOS, type Campo, type ResultadoComprobacion, type ValorPorComprobar } from "@/lib/numero-id/types";
+import { normalizarValor } from "@/lib/numero-id/valor";
 
 type Fase = "edicion" | "previsualizar" | "ejecutar";
 
@@ -39,6 +47,8 @@ interface Consulta {
   categoria: CategoriaElegida;
   incluirSubcategorias: boolean;
 }
+
+const SIN_PROPUESTAS: Propuestas = { idnumber: new Map(), shortname: new Map() };
 
 const mensajeDe = (err: unknown, porDefecto: string) => (err instanceof Error ? err.message : porDefecto);
 
@@ -53,7 +63,8 @@ export default function NumeroIdCursosPage() {
   const [errorRefresco, setErrorRefresco] = useState<string | null>(null);
 
   // Propuestas: texto escrito por curso. Selección: lo que se ejecuta.
-  const [propuestas, setPropuestas] = useState<Map<number, string>>(new Map());
+  const [propuestas, setPropuestas] = useState<Propuestas>(SIN_PROPUESTAS);
+  const [editarCorto, setEditarCorto] = useState(false);
   const [seleccion, setSeleccion] = useState<Set<number>>(new Set());
   const [comprobaciones, setComprobaciones] = useState<Map<string, ResultadoComprobacion>>(new Map());
   const [progresoComprobacion, setProgresoComprobacion] = useState<ProgresoComprobacion | null>(null);
@@ -89,7 +100,8 @@ export default function NumeroIdCursosPage() {
         const nombre = nueva.categorias.find(({ id }) => id === categoria.id)?.nombre ?? categoria.nombre;
         setRespuesta(nueva);
         setConsulta({ categoria: { ...categoria, nombre }, incluirSubcategorias });
-        setPropuestas(new Map());
+        setPropuestas(SIN_PROPUESTAS);
+        setEditarCorto(false);
         setSeleccion(new Set());
         setComprobaciones(new Map());
         setFiltro(SIN_FILTRO);
@@ -114,13 +126,18 @@ export default function NumeroIdCursosPage() {
 
     try {
       const nueva = await consultarCursosDeCategoria(config, consulta.categoria.id, consulta.incluirSubcategorias);
-      const actuales = new Map(nueva.cursos.map((curso) => [curso.id, curso.idnumber]));
-      const pendientes = new Map(
-        [...propuestas].filter(([id, valor]) => actuales.has(id) && normalizarIdnumber(valor) !== actuales.get(id)),
-      );
+      const actuales = new Map(nueva.cursos.map((curso) => [curso.id, curso]));
+      const pendientesDe = (campo: Campo) =>
+        new Map(
+          [...propuestas[campo]].filter(([id, valor]) => {
+            const actual = actuales.get(id);
+            return actual !== undefined && normalizarValor(valor) !== actual[campo];
+          }),
+        );
+      const pendientes = { idnumber: pendientesDe("idnumber"), shortname: pendientesDe("shortname") };
       setRespuesta(nueva);
       setPropuestas(pendientes);
-      setSeleccion((previa) => new Set([...previa].filter((id) => pendientes.has(id))));
+      setSeleccion((previa) => new Set([...previa].filter((id) => CAMPOS.some((campo) => pendientes[campo].has(id)))));
       setErrorRefresco(null);
     } catch (err) {
       setErrorRefresco(mensajeDe(err, "Error inesperado al volver a consultar los cursos"));
@@ -128,51 +145,67 @@ export default function NumeroIdCursosPage() {
   }, [config, consulta, propuestas]);
 
   const cambiarPropuesta = useCallback(
-    (courseId: number, valor: string) => {
-      setPropuestas((previas) => new Map(previas).set(courseId, valor));
+    (campo: Campo, courseId: number, valor: string) => {
+      setPropuestas((previas) => ({ ...previas, [campo]: new Map(previas[campo]).set(courseId, valor) }));
       const curso = porId.get(courseId);
-      if (curso && normalizarIdnumber(valor) !== curso.idnumber) {
+      if (curso && normalizarValor(valor) !== curso[campo]) {
         setSeleccion((previa) => (previa.has(courseId) ? previa : new Set(previa).add(courseId)));
       }
     },
     [porId],
   );
 
-  const restablecer = useCallback((courseIds: number[]) => {
-    setPropuestas((previas) => {
-      const siguientes = new Map(previas);
-      courseIds.forEach((id) => siguientes.delete(id));
-      return siguientes;
-    });
+  const restablecer = useCallback((courseIds: number[], campo?: Campo) => {
+    const quitados = new Set(courseIds);
+    const sinQuitados = (mapa: ReadonlyMap<number, string>) => new Map([...mapa].filter(([id]) => !quitados.has(id)));
+    setPropuestas((previas) => ({
+      idnumber: campo === "shortname" ? previas.idnumber : sinQuitados(previas.idnumber),
+      shortname: campo === "idnumber" ? previas.shortname : sinQuitados(previas.shortname),
+    }));
   }, []);
 
   const aplicarCopia = (modo: ModoCopia) => {
     const alcanzadas = filasAlcanzadas(cursos, propuestas, seleccion, modo);
     const resultado = copiarNombreCorto(alcanzadas, propuestas);
-    setPropuestas(resultado.propuestas);
+    setPropuestas((previas) => ({ ...previas, idnumber: resultado.propuestas }));
     setSeleccion((previa) => new Set([...previa, ...resultado.cambiadas]));
   };
 
-  const aplicarTexto = (cambios: CambioTexto[]) => {
-    setPropuestas((previas) => new Map([...previas, ...cambios.map((c) => [c.curso.id, c.despues] as const)]));
-    setSeleccion(
-      (previa) => new Set([...previa, ...cambios.filter((c) => c.despues !== c.curso.idnumber).map((c) => c.curso.id)]),
+  const aplicarTexto = (cambios: Record<Campo, CambioTexto[]>) => {
+    const conCambios = (previas: Propuestas, campo: Campo) =>
+      new Map([...previas[campo], ...cambios[campo].map((c) => [c.curso.id, c.despues] as const)]);
+    const modificados = CAMPOS.flatMap((campo) =>
+      cambios[campo].filter((c) => c.despues !== c.curso[campo]).map((c) => c.curso.id),
     );
+    setPropuestas((previas) => ({
+      idnumber: conCambios(previas, "idnumber"),
+      shortname: conCambios(previas, "shortname"),
+    }));
+    setSeleccion((previa) => new Set([...previa, ...modificados]));
   };
 
-  const comprobar = async (valores: string[]) => {
-    if (!config || valores.length === 0) return;
-    setProgresoComprobacion({ procesados: 0, total: valores.length });
+  const comprobar = async (pendientes: ValorPorComprobar[]) => {
+    if (!config || pendientes.length === 0) return;
+    const total = pendientes.length;
+    let previos = 0;
+    setProgresoComprobacion({ procesados: 0, total });
 
-    const resultados = await comprobarValores(config, valores, (procesados) =>
-      setProgresoComprobacion({ procesados, total: valores.length }),
-    );
+    for (const campo of CAMPOS) {
+      const valores = pendientes.filter((pendiente) => pendiente.campo === campo).map(({ valor }) => valor);
+      const base = previos;
+      const resultados = await comprobarValores(config, campo, valores, (procesados) =>
+        setProgresoComprobacion({ procesados: base + procesados, total }),
+      );
+      previos += valores.length;
 
-    setComprobaciones((previas) => {
-      const siguientes = new Map(previas);
-      resultados.forEach((resultado) => siguientes.set(resultado.valor, resultado));
-      return siguientes;
-    });
+      setComprobaciones((previas) => {
+        const siguientes = new Map(previas);
+        resultados.forEach((resultado) =>
+          siguientes.set(claveDeComprobacion({ campo, valor: resultado.valor }), resultado),
+        );
+        return siguientes;
+      });
+    }
     setProgresoComprobacion(null);
   };
 
@@ -183,17 +216,16 @@ export default function NumeroIdCursosPage() {
   };
 
   const reintentarComprobacion = () => {
-    const valores = [
-      ...new Set(lote.filas.filter((f) => f.seleccionada && f.estado === "sin-comprobar").map((f) => f.propuesto)),
-    ];
+    const valores = valoresDe(lote.filas.filter((f) => f.seleccionada && f.estado === "sin-comprobar"));
     setComprobaciones((previas) => {
       const siguientes = new Map(previas);
-      valores.forEach((valor) => siguientes.delete(valor));
+      valores.forEach((valor) => siguientes.delete(claveDeComprobacion(valor)));
       return siguientes;
     });
     void comprobar(valores);
   };
 
+  const conNombreCorto = editarCorto || lote.filas.some((fila) => fila.cambiaCampo.shortname);
   const edicionBloqueada = fase !== "edicion";
 
   return (
@@ -215,8 +247,8 @@ export default function NumeroIdCursosPage() {
           </Button>
         </div>
         <p className="text-muted-foreground">
-          Revisa y corrige en lote el Número ID de los cursos de una categoría. Solo modifica ese campo: no toca
-          nombres, categoría, matrículas ni roles.
+          Revisa y corrige en lote el Número ID de los cursos de una categoría y, si lo indicas, su nombre corto. No toca
+          el nombre completo, la categoría, las matrículas ni los roles.
         </p>
       </header>
 
@@ -326,6 +358,8 @@ export default function NumeroIdCursosPage() {
                 filtro={filtro}
                 onFiltroChange={setFiltro}
                 propuestas={propuestas}
+                conNombreCorto={conNombreCorto}
+                onConNombreCortoChange={setEditarCorto}
                 seleccion={seleccion}
                 onSeleccionChange={setSeleccion}
                 onPropuestaChange={cambiarPropuesta}

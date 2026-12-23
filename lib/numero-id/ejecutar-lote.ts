@@ -3,23 +3,29 @@ import { chunk } from "@/lib/matriculas/helpers";
 
 import { aplicarTanda } from "./api";
 import { esEjecutable, type EstadoFila, type FilaEvaluada, type Lote } from "./plan";
-import { MAX_CAMBIOS_POR_APLICACION, type ResultadoAplicacion, type ResultadoCurso } from "./types";
+import {
+  MAX_CAMBIOS_POR_APLICACION,
+  NOMBRE_CAMPO,
+  type CambioCurso,
+  type ResultadoAplicacion,
+  type ResultadoCurso,
+} from "./types";
 
 const MOTIVO_DE_BLOQUEO: Partial<Record<EstadoFila, string>> = {
   duplicado: "duplicado en el lote",
   circular: "intercambio circular",
   ocupado: "el valor ya lo tiene otro curso",
   "sin-comprobar": "no se pudo comprobar si el valor está libre",
-  "demasiado-largo": "supera los 100 caracteres",
+  "demasiado-largo": "supera la longitud que admite Moodle",
+  "sin-nombre-corto": "no puede quedar vacío",
 };
 
 function resultadoBase(fila: FilaEvaluada) {
   const { curso } = fila;
   return {
     courseId: curso.id,
-    shortname: curso.shortname,
     fullname: curso.fullname,
-    anterior: curso.idnumber,
+    anterior: { idnumber: curso.idnumber, shortname: curso.shortname },
     esperado: fila.propuesto,
   };
 }
@@ -36,13 +42,13 @@ function omitidas(lote: Lote): ResultadoCurso[] {
             verificado: null,
             estado: "omitido" as const,
             motivo: "bloqueado" as const,
-            detalle: `Bloqueado: ${MOTIVO_DE_BLOQUEO[fila.estado] ?? fila.estado}.`,
+            detalle: `Bloqueado por el ${NOMBRE_CAMPO[fila.campoEnConflicto]}: ${MOTIVO_DE_BLOQUEO[fila.estado] ?? fila.estado}.`,
           }
         : {
             ...resultadoBase(fila),
             verificado: null,
             estado: "omitido" as const,
-            detalle: "Sin cambios: el Número ID ya tenía ese valor.",
+            detalle: "Sin cambios: el curso ya tenía esos valores.",
           },
     );
 }
@@ -54,24 +60,29 @@ function omitidaPorDependencia(fila: FilaEvaluada, lote: Lote): ResultadoCurso {
     verificado: null,
     estado: "omitido",
     motivo: "dependencia",
-    detalle: `No se intentó: «${fila.propuesto}» sigue en el curso ${bloqueante?.id} (${bloqueante?.shortname}), que no se pudo cambiar.`,
+    detalle: `No se intentó: un valor que necesita sigue en el curso ${bloqueante?.id} (${bloqueante?.shortname}), que no se pudo cambiar.`,
   };
 }
+
+/** Solo los campos que cambian: así no se exige permiso sobre los demás. */
+const cambioDe = ({ curso, propuesto, cambiaCampo }: FilaEvaluada): CambioCurso => ({
+  courseId: curso.id,
+  ...(cambiaCampo.idnumber && { idnumber: propuesto.idnumber }),
+  ...(cambiaCampo.shortname && { shortname: propuesto.shortname }),
+});
 
 async function escribirTanda(config: MoodleConfig, filas: FilaEvaluada[]): Promise<ResultadoCurso[]> {
   const porId = new Map(filas.map((fila) => [fila.curso.id, fila]));
   let respuestas: ResultadoAplicacion[];
 
   try {
-    const cambios = filas.map((fila) => ({ courseId: fila.curso.id, idnumber: fila.propuesto }));
-    respuestas = (await aplicarTanda(config, cambios)).resultados;
+    respuestas = (await aplicarTanda(config, filas.map(cambioDe))).resultados;
   } catch (err) {
     // La petición pudo aplicarse a medias antes de fallar: no se sabe, así que
     // no se da nada por aplicado. La tabla se refresca con el estado real.
     const mensaje = err instanceof Error ? err.message : "Error inesperado al contactar la API";
     respuestas = filas.map((fila) => ({
       courseId: fila.curso.id,
-      esperado: fila.propuesto,
       verificado: null,
       estado: "error",
       motivo: "no-verificado",
@@ -79,9 +90,9 @@ async function escribirTanda(config: MoodleConfig, filas: FilaEvaluada[]): Promi
     }));
   }
 
-  return respuestas.map((respuesta) => {
+  return respuestas.flatMap((respuesta) => {
     const fila = porId.get(respuesta.courseId);
-    return { ...(fila ? resultadoBase(fila) : { shortname: "", fullname: "", anterior: "" }), ...respuesta };
+    return fila ? [{ ...resultadoBase(fila), ...respuesta }] : [];
   });
 }
 

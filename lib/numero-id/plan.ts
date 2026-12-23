@@ -2,12 +2,18 @@ import {
   avisosDeValor,
   claveDeUnicidad,
   excedeLongitud,
-  normalizarIdnumber,
+  normalizarValor,
   type AvisoValor,
 } from "./valor";
 import type { CursoDeCategoria } from "@/lib/moodle/types";
 
-import type { CursoOcupante, ResultadoComprobacion } from "./types";
+import {
+  CAMPOS,
+  type Campo,
+  type CursoOcupante,
+  type ResultadoComprobacion,
+  type ValorPorComprobar,
+} from "./types";
 
 export type EstadoFila =
   | "sin-cambios"
@@ -17,8 +23,10 @@ export type EstadoFila =
   | "circular"
   | "ocupado"
   | "sin-comprobar"
-  | "demasiado-largo";
+  | "demasiado-largo"
+  | "sin-nombre-corto";
 
+/** Qué pasa con el Número ID. El nombre corto solo puede reemplazarse. */
 export type AccionFila = "asignar" | "reemplazar" | "vaciar" | "ninguna";
 
 /** Impiden ejecutar el lote hasta que se resuelvan. */
@@ -26,6 +34,7 @@ export const ESTADOS_BLOQUEANTES: ReadonlySet<EstadoFila> = new Set([
   "duplicado",
   "circular",
   "demasiado-largo",
+  "sin-nombre-corto",
 ]);
 
 /** Filas que no se van a escribir por un conflicto; se destacan en la tabla. */
@@ -37,8 +46,10 @@ export const ESTADOS_EN_CONFLICTO: ReadonlySet<EstadoFila> = new Set([
 
 export interface FilaEvaluada {
   curso: CursoDeCategoria;
-  /** Valor propuesto ya normalizado. Sin edición, es el actual tal cual. */
-  propuesto: string;
+  /** Valores propuestos ya normalizados. Sin edición, son los actuales tal cual. */
+  propuesto: Record<Campo, string>;
+  cambiaCampo: Record<Campo, boolean>;
+  /** Cambia alguno de los dos campos. */
   cambia: boolean;
   seleccionada: boolean;
   accion: AccionFila;
@@ -47,19 +58,27 @@ export interface FilaEvaluada {
   /** Tiene un Número ID que no coincide con el nombre corto: puede venir de una
    *  integración externa que empareja cursos por idnumber. */
   posibleDuenoExterno: boolean;
+  /** Campo al que se refiere el estado cuando es un conflicto. */
+  campoEnConflicto: Campo;
   /** Duplicado: filas con las que choca. Circular: filas de las que depende. */
   conflictoCon: number[];
   /** Cursos fuera de la tabla que ya tienen el valor propuesto. */
   ocupantes: CursoOcupante[];
   errorComprobacion?: string;
-  /** Filas del lote que tienen hoy este valor y deben soltarlo antes. */
+  /** Filas del lote que tienen hoy alguno de sus valores y deben soltarlo antes. */
   dependeDe: number[];
 }
 
+/** Texto escrito por curso en cada campo; sin entrada, el valor actual. */
+export type Propuestas = Record<Campo, ReadonlyMap<number, string>>;
+
+export const claveDeComprobacion = ({ campo, valor }: ValorPorComprobar) => `${campo}:${valor}`;
+
 export interface EntradaLote {
   cursos: CursoDeCategoria[];
-  propuestas: ReadonlyMap<number, string>;
+  propuestas: Propuestas;
   seleccion: ReadonlySet<number>;
+  /** Por `claveDeComprobacion`. */
   comprobaciones: ReadonlyMap<string, ResultadoComprobacion>;
 }
 
@@ -72,16 +91,19 @@ export interface Lote {
   sinCambios: number;
   bloqueados: number;
   vaciados: number;
+  /** Cursos a escribir que cambian cada campo. */
+  cambiosPorCampo: Record<Campo, number>;
   hayBloqueoDuro: boolean;
   /** Valores de filas a escribir que aún no se han comprobado contra Moodle. */
-  valoresPorComprobar: string[];
+  valoresPorComprobar: ValorPorComprobar[];
   conteoPorEstado: Record<EstadoFila, number>;
 }
 
 export const esEjecutable = (fila: FilaEvaluada) => fila.seleccionada && fila.estado === "listo";
 
 /** Lo que tendrá el curso al terminar: el propuesto solo si se va a escribir. */
-const valorFinal = (fila: FilaEvaluada) => (esEjecutable(fila) ? fila.propuesto : fila.curso.idnumber);
+const valorFinal = (fila: FilaEvaluada, campo: Campo) =>
+  esEjecutable(fila) ? fila.propuesto[campo] : fila.curso[campo];
 
 function accionDe(actual: string, propuesto: string): AccionFila {
   if (actual === propuesto) return "ninguna";
@@ -91,23 +113,32 @@ function accionDe(actual: string, propuesto: string): AccionFila {
 
 /** La edición se normaliza; el valor actual se respeta tal como está en Moodle,
  *  para que un idnumber heredado con espacios no aparezca como cambio. */
-export function propuestaDe(curso: CursoDeCategoria, propuestas: ReadonlyMap<number, string>): string {
-  const editado = propuestas.get(curso.id);
-  return editado === undefined ? curso.idnumber : normalizarIdnumber(editado);
+export function propuestaDe(curso: CursoDeCategoria, propuestas: Propuestas, campo: Campo): string {
+  const editado = propuestas[campo].get(curso.id);
+  return editado === undefined ? curso[campo] : normalizarValor(editado);
 }
 
 function evaluarFila(curso: CursoDeCategoria, entrada: EntradaLote, idsEnTabla: ReadonlySet<number>): FilaEvaluada {
-  const propuesto = propuestaDe(curso, entrada.propuestas);
-  const cambia = propuesto !== curso.idnumber;
+  const propuesto = {
+    idnumber: propuestaDe(curso, entrada.propuestas, "idnumber"),
+    shortname: propuestaDe(curso, entrada.propuestas, "shortname"),
+  };
+  const cambiaCampo = {
+    idnumber: propuesto.idnumber !== curso.idnumber,
+    shortname: propuesto.shortname !== curso.shortname,
+  };
+  const cambia = cambiaCampo.idnumber || cambiaCampo.shortname;
   const fila: FilaEvaluada = {
     curso,
     propuesto,
+    cambiaCampo,
     cambia,
     seleccionada: entrada.seleccion.has(curso.id),
-    accion: accionDe(curso.idnumber, propuesto),
+    accion: accionDe(curso.idnumber, propuesto.idnumber),
     estado: "listo",
-    avisos: cambia ? avisosDeValor(propuesto) : [],
+    avisos: cambiaCampo.idnumber ? avisosDeValor(propuesto.idnumber) : [],
     posibleDuenoExterno: curso.idnumber !== "" && curso.idnumber !== curso.shortname,
+    campoEnConflicto: "idnumber",
     conflictoCon: [],
     ocupantes: [],
     dependeDe: [],
@@ -117,31 +148,42 @@ function evaluarFila(curso: CursoDeCategoria, entrada: EntradaLote, idsEnTabla: 
     fila.estado = curso.idnumber === "" ? "vacio" : "sin-cambios";
     return fila;
   }
-  if (excedeLongitud(propuesto)) {
-    fila.estado = "demasiado-largo";
+
+  // Un curso se escribe entero o no se escribe: basta un campo en conflicto.
+  const camposQueCambian = CAMPOS.filter((campo) => cambiaCampo[campo]);
+  const enConflicto = (campo: Campo, estado: EstadoFila) => {
+    fila.campoEnConflicto = campo;
+    fila.estado = estado;
     return fila;
+  };
+
+  if (cambiaCampo.shortname && propuesto.shortname === "") return enConflicto("shortname", "sin-nombre-corto");
+  for (const campo of camposQueCambian) {
+    if (excedeLongitud(propuesto[campo], campo)) return enConflicto(campo, "demasiado-largo");
   }
 
-  // Vaciar no se comprueba: el vacío no está sujeto a unicidad.
-  const comprobacion = propuesto === "" ? undefined : entrada.comprobaciones.get(propuesto);
-  if (comprobacion?.error) {
-    fila.estado = "sin-comprobar";
-    fila.errorComprobacion = comprobacion.error;
-    return fila;
-  }
+  for (const campo of camposQueCambian) {
+    // Vaciar no se comprueba: el vacío no está sujeto a unicidad.
+    const valor = propuesto[campo];
+    const comprobacion = valor === "" ? undefined : entrada.comprobaciones.get(claveDeComprobacion({ campo, valor }));
+    if (comprobacion?.error) {
+      fila.errorComprobacion = comprobacion.error;
+      return enConflicto(campo, "sin-comprobar");
+    }
 
-  // Un ocupante que está en la tabla se resuelve dentro del lote (duplicado o cadena).
-  fila.ocupantes = (comprobacion?.ocupantes ?? []).filter((ocupante) => !idsEnTabla.has(ocupante.id));
-  if (fila.ocupantes.length > 0) fila.estado = "ocupado";
+    // Un ocupante que está en la tabla se resuelve dentro del lote (duplicado o cadena).
+    fila.ocupantes = (comprobacion?.ocupantes ?? []).filter((ocupante) => !idsEnTabla.has(ocupante.id));
+    if (fila.ocupantes.length > 0) return enConflicto(campo, "ocupado");
+  }
   return fila;
 }
 
-/** Marca las filas cuyo valor final choca con el de otra, si alguna de ellas se
- *  va a escribir. Se marcan todas las del grupo. El vacío nunca choca. */
-function marcarDuplicados(filas: FilaEvaluada[]): boolean {
+/** Marca las filas cuyo valor final choca con el de otra, si alguna de ellas va
+ *  a cambiar ese campo. Se marcan todas las del grupo. El vacío nunca choca. */
+function marcarDuplicados(filas: FilaEvaluada[], campo: Campo): boolean {
   const grupos = new Map<string, FilaEvaluada[]>();
   for (const fila of filas) {
-    const valor = valorFinal(fila);
+    const valor = valorFinal(fila, campo);
     if (valor === "") continue;
     const clave = claveDeUnicidad(valor);
     grupos.set(clave, [...(grupos.get(clave) ?? []), fila]);
@@ -149,8 +191,11 @@ function marcarDuplicados(filas: FilaEvaluada[]): boolean {
 
   let huboCambios = false;
   for (const grupo of grupos.values()) {
-    if (grupo.length < 2 || !grupo.some(esEjecutable)) continue;
+    if (grupo.length < 2 || !grupo.some((fila) => esEjecutable(fila) && fila.cambiaCampo[campo])) continue;
     for (const fila of grupo) {
+      // Una fila ya duplicada por el otro campo conserva esa explicación.
+      if (fila.estado === "duplicado" && fila.campoEnConflicto !== campo) continue;
+      fila.campoEnConflicto = campo;
       fila.conflictoCon = grupo.filter((otra) => otra !== fila).map((otra) => otra.curso.id);
       if (fila.estado === "duplicado") continue;
       fila.estado = "duplicado";
@@ -160,20 +205,29 @@ function marcarDuplicados(filas: FilaEvaluada[]): boolean {
   return huboCambios;
 }
 
-/** Enlaza cada fila a escribir con las filas a escribir que hoy tienen su valor. */
+/** Enlaza cada fila a escribir con las filas a escribir que hoy tienen alguno de
+ *  sus valores nuevos. */
 function enlazarDependencias(filas: FilaEvaluada[]): FilaEvaluada[] {
   const ejecutables = filas.filter(esEjecutable);
   filas.forEach((fila) => (fila.dependeDe = []));
-  const porValorActual = new Map<string, FilaEvaluada[]>();
-  for (const fila of ejecutables) {
-    if (fila.curso.idnumber === "") continue;
-    const clave = claveDeUnicidad(fila.curso.idnumber);
-    porValorActual.set(clave, [...(porValorActual.get(clave) ?? []), fila]);
-  }
 
-  for (const fila of ejecutables) {
-    const duenos = fila.propuesto === "" ? [] : (porValorActual.get(claveDeUnicidad(fila.propuesto)) ?? []);
-    fila.dependeDe = duenos.filter((dueno) => dueno !== fila).map((dueno) => dueno.curso.id);
+  for (const campo of CAMPOS) {
+    const porValorActual = new Map<string, FilaEvaluada[]>();
+    for (const fila of ejecutables) {
+      if (fila.curso[campo] === "") continue;
+      const clave = claveDeUnicidad(fila.curso[campo]);
+      porValorActual.set(clave, [...(porValorActual.get(clave) ?? []), fila]);
+    }
+
+    for (const fila of ejecutables) {
+      if (!fila.cambiaCampo[campo] || fila.propuesto[campo] === "") continue;
+      const duenos = (porValorActual.get(claveDeUnicidad(fila.propuesto[campo])) ?? [])
+        .filter((dueno) => dueno !== fila)
+        .map((dueno) => dueno.curso.id);
+      if (duenos.length === 0) continue;
+      fila.campoEnConflicto = campo;
+      fila.dependeDe = [...new Set([...fila.dependeDe, ...duenos])];
+    }
   }
   return ejecutables;
 }
@@ -209,7 +263,7 @@ function marcarCirculares(filas: FilaEvaluada[]): boolean {
  *  choque nuevo: se repite hasta que el lote queda estable. Cada vuelta excluye
  *  al menos una fila, así que termina. */
 function resolverColisiones(filas: FilaEvaluada[]): void {
-  while (marcarDuplicados(filas) || marcarCirculares(filas)) {
+  while (CAMPOS.some((campo) => marcarDuplicados(filas, campo)) || marcarCirculares(filas)) {
     // sin cuerpo: cada llamada ya aplica sus marcas
   }
 }
@@ -224,9 +278,21 @@ function contarPorEstado(filas: FilaEvaluada[]): Record<EstadoFila, number> {
     ocupado: 0,
     "sin-comprobar": 0,
     "demasiado-largo": 0,
+    "sin-nombre-corto": 0,
   };
   for (const fila of filas) conteo[fila.estado] += 1;
   return conteo;
+}
+
+/** Valores nuevos y no vacíos de las filas, sin repetir. */
+export function valoresDe(filas: FilaEvaluada[]): ValorPorComprobar[] {
+  const valores = filas.flatMap((fila) =>
+    CAMPOS.filter((campo) => fila.cambiaCampo[campo] && fila.propuesto[campo] !== "").map((campo) => ({
+      campo,
+      valor: fila.propuesto[campo],
+    })),
+  );
+  return [...new Map(valores.map((valor) => [claveDeComprobacion(valor), valor])).values()];
 }
 
 export function evaluarLote(entrada: EntradaLote): Lote {
@@ -245,14 +311,14 @@ export function evaluarLote(entrada: EntradaLote): Lote {
     sinCambios: seleccionadas.filter((fila) => !fila.cambia).length,
     bloqueados: seleccionadas.filter((fila) => fila.cambia && !esEjecutable(fila)).length,
     vaciados: ejecutables.filter((fila) => fila.accion === "vaciar").length,
+    cambiosPorCampo: {
+      idnumber: ejecutables.filter((fila) => fila.cambiaCampo.idnumber).length,
+      shortname: ejecutables.filter((fila) => fila.cambiaCampo.shortname).length,
+    },
     hayBloqueoDuro: seleccionadas.some((fila) => fila.cambia && ESTADOS_BLOQUEANTES.has(fila.estado)),
-    valoresPorComprobar: [
-      ...new Set(
-        ejecutables
-          .filter((fila) => fila.propuesto !== "" && !entrada.comprobaciones.has(fila.propuesto))
-          .map((fila) => fila.propuesto),
-      ),
-    ],
+    valoresPorComprobar: valoresDe(ejecutables).filter(
+      (valor) => !entrada.comprobaciones.has(claveDeComprobacion(valor)),
+    ),
     conteoPorEstado: contarPorEstado(filas),
   };
 }
@@ -265,26 +331,26 @@ export type ModoCopia = "vacios" | "seleccionadas" | "todas";
  *  propuesta escrita: si alguien vació el campo a propósito, no se rellena. */
 export function filasAlcanzadas(
   cursos: CursoDeCategoria[],
-  propuestas: ReadonlyMap<number, string>,
+  propuestas: Propuestas,
   seleccion: ReadonlySet<number>,
   modo: ModoCopia,
 ): CursoDeCategoria[] {
   if (modo === "seleccionadas") return cursos.filter((curso) => seleccion.has(curso.id));
   if (modo === "todas") return cursos;
-  return cursos.filter((curso) => curso.idnumber === "" && propuestaDe(curso, propuestas) === "");
+  return cursos.filter((curso) => curso.idnumber === "" && propuestaDe(curso, propuestas, "idnumber") === "");
 }
 
 /** Rellena la propuesta con el nombre corto. No ejecuta nada: devuelve las
  *  propuestas nuevas y los cursos cuyo valor cambiaría, para seleccionarlos. */
 export function copiarNombreCorto(
   alcanzadas: CursoDeCategoria[],
-  propuestas: ReadonlyMap<number, string>,
+  propuestas: Propuestas,
 ): { propuestas: Map<number, string>; cambiadas: number[] } {
-  const siguientes = new Map(propuestas);
+  const siguientes = new Map(propuestas.idnumber);
   const cambiadas: number[] = [];
 
   for (const curso of alcanzadas) {
-    const valor = normalizarIdnumber(curso.shortname);
+    const valor = normalizarValor(curso.shortname);
     siguientes.set(curso.id, valor);
     if (valor !== curso.idnumber) cambiadas.push(curso.id);
   }

@@ -479,16 +479,17 @@ export async function getCategoriesByParent(
  *
  *  Solo devuelve cursos que el token puede ver: un curso oculto que ya tenga el
  *  valor no aparece, así que esta consulta no sustituye a la verificación. */
-export async function getCoursesByIdnumber(
+export async function getCoursesByUniqueField(
   moodleUrl: string,
   token: string,
-  idnumber: string,
+  field: "idnumber" | "shortname",
+  value: string,
 ): Promise<MoodleCourse[]> {
   const data = await apiCallPost<{ courses?: MoodleCourse[] }>({
     moodleUrl,
     token,
     wsfunction: "core_course_get_courses_by_field",
-    params: { field: "idnumber", value: idnumber },
+    params: { field, value },
   });
   return data.courses ?? [];
 }
@@ -508,29 +509,34 @@ export async function getCoursesByIds(
   return data.courses ?? [];
 }
 
-/** Escribe el Número ID de un curso con core_course_update_courses. Solo envía
- *  `id` e `idnumber`: ningún otro campo del curso viaja en la petición.
+/** Escribe el Número ID, el nombre corto o ambos con core_course_update_courses.
+ *  Solo envía `id` y los campos recibidos: ningún otro viaja en la petición.
+ *  Los dos van en la misma llamada porque Moodle valida ambos antes de guardar.
  *
  *  Moodle tiene dos vías de fallo y ninguna puede pasar por éxito:
  *  - excepción (token inválido, función no habilitada en el servicio): se lanza
  *    como MoodleApiError con su errorcode;
  *  - HTTP 200 con `warnings[]`: update_courses captura la excepción de cada curso
- *    y la devuelve como warning (`courseidnumbertaken`, `nopermissions`…). Se
+ *    y la devuelve como warning (`courseidnumbertaken`, `shortnametaken`, `nopermissions`…). Se
  *    devuelven tal cual y quien llama trata cualquier warning como fallo.
  *
  *  Devuelve `null` si la respuesta no trae `warnings`: no es un éxito, es una
  *  respuesta que no se reconoce, y solo la relectura del curso puede confirmarla. */
-export async function updateCourseIdnumber(
+export async function updateCourseCodes(
   moodleUrl: string,
   token: string,
   courseId: number,
-  idnumber: string,
+  { idnumber, shortname }: { idnumber?: string; shortname?: string },
 ): Promise<MoodleWarning[] | null> {
   const data = await apiCallPost<{ warnings?: MoodleWarning[] } | null>({
     moodleUrl,
     token,
     wsfunction: "core_course_update_courses",
-    params: { "courses[0][id]": courseId, "courses[0][idnumber]": idnumber },
+    params: {
+      "courses[0][id]": courseId,
+      ...(idnumber !== undefined && { "courses[0][idnumber]": idnumber }),
+      ...(shortname !== undefined && { "courses[0][shortname]": shortname }),
+    },
   });
   return Array.isArray(data?.warnings) ? data.warnings : null;
 }
