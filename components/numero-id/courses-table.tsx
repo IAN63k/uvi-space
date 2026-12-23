@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useRef, type KeyboardEvent } from "react";
 import { AlertTriangle, ArrowDownToLine, BookOpen, Search, TriangleAlert, Undo2 } from "lucide-react";
 
 import { APARIENCIA_ESTADO, EstadoBadge, esFilaEnConflicto } from "@/components/numero-id/estado-badge";
@@ -8,11 +8,17 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import type { CampoBusqueda, FiltroCursos } from "@/lib/numero-id/filtro";
 import type { EstadoFila, FilaEvaluada, Lote } from "@/lib/numero-id/plan";
 import type { AvisoValor } from "@/lib/numero-id/valor";
 import { cn } from "@/lib/utils";
 
-type Filtro = "todos" | "conflictos" | EstadoFila;
+const CAMPOS_BUSQUEDA: { valor: CampoBusqueda; etiqueta: string; ejemplo: string }[] = [
+  { valor: "todo", etiqueta: "Todo", ejemplo: "Ej. MAT-101 o Cálculo diferencial" },
+  { valor: "nombre", etiqueta: "Nombre completo", ejemplo: "Ej. Cálculo diferencial" },
+  { valor: "nombre-corto", etiqueta: "Nombre corto", ejemplo: "Ej. Conv_202601" },
+  { valor: "numero-id", etiqueta: "Número ID", ejemplo: "Ej. A1-002" },
+];
 
 const ORDEN_ESTADOS: EstadoFila[] = [
   "listo",
@@ -32,6 +38,10 @@ const TEXTO_AVISO: Record<AvisoValor, string> = {
 
 interface CoursesTableProps {
   lote: Lote;
+  /** Filas que pasan el filtro; las calcula la página, que también las usa. */
+  visibles: FilaEvaluada[];
+  filtro: FiltroCursos;
+  onFiltroChange: (filtro: FiltroCursos) => void;
   /** Texto tal como se escribió en cada campo; sin entrada, el valor actual. */
   propuestas: ReadonlyMap<number, string>;
   seleccion: ReadonlySet<number>;
@@ -44,6 +54,9 @@ interface CoursesTableProps {
 
 export function CoursesTable({
   lote,
+  visibles,
+  filtro,
+  onFiltroChange,
   propuestas,
   seleccion,
   onSeleccionChange,
@@ -52,28 +65,13 @@ export function CoursesTable({
   soloLectura,
   mostrarCategoria,
 }: CoursesTableProps) {
-  const [busqueda, setBusqueda] = useState("");
-  const [filtro, setFiltro] = useState<Filtro>("todos");
   const contenedorRef = useRef<HTMLDivElement>(null);
   const ultimoConflictoRef = useRef<string | null>(null);
 
   const conflictos = lote.filas.filter(esFilaEnConflicto).length;
 
-  const visibles = useMemo(() => {
-    const texto = busqueda.trim().toLowerCase();
-    return lote.filas.filter((fila) => {
-      const coincideFiltro =
-        filtro === "todos" || (filtro === "conflictos" ? esFilaEnConflicto(fila) : fila.estado === filtro);
-      const { curso } = fila;
-      const coincideTexto =
-        !texto ||
-        curso.fullname.toLowerCase().includes(texto) ||
-        curso.shortname.toLowerCase().includes(texto) ||
-        curso.idnumber.toLowerCase().includes(texto) ||
-        String(curso.id) === texto;
-      return coincideFiltro && coincideTexto;
-    });
-  }, [lote.filas, busqueda, filtro]);
+  const elegirEstado = (estado: FiltroCursos["estado"]) => onFiltroChange({ ...filtro, estado });
+  const ejemplo = CAMPOS_BUSQUEDA.find(({ valor }) => valor === filtro.campo)?.ejemplo;
 
   const idsVisibles = visibles.map((fila) => fila.curso.id);
   const seleccionadasVisibles = idsVisibles.filter((id) => seleccion.has(id)).length;
@@ -126,18 +124,41 @@ export function CoursesTable({
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+      <div className="grid gap-3 md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-end">
+        <div className="space-y-1">
+          <Label htmlFor="buscar-en" className="text-xs text-muted-foreground">
+            Buscar en
+          </Label>
+          <select
+            id="buscar-en"
+            value={filtro.campo}
+            onChange={(event) => onFiltroChange({ ...filtro, campo: event.target.value as CampoBusqueda })}
+            className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {CAMPOS_BUSQUEDA.map(({ valor, etiqueta }) => (
+              <option key={valor} value={valor}>
+                {etiqueta}
+              </option>
+            ))}
+          </select>
+        </div>
+
         <div className="space-y-1">
           <Label htmlFor="buscar-curso" className="text-xs text-muted-foreground">
-            Buscar por nombre, nombre corto, Número ID o ID de curso
+            {filtro.campo === "todo"
+              ? "Nombre, nombre corto, Número ID o ID de curso"
+              : filtro.campo === "numero-id"
+                ? "Número ID actual o propuesto"
+                : "Texto que debe contener"}
           </Label>
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
               id="buscar-curso"
-              value={busqueda}
-              onChange={(event) => setBusqueda(event.target.value)}
-              placeholder="Ej. MAT-101 o Cálculo diferencial"
+              type="search"
+              value={filtro.texto}
+              onChange={(event) => onFiltroChange({ ...filtro, texto: event.target.value })}
+              placeholder={ejemplo}
               className="pl-8"
             />
           </div>
@@ -167,11 +188,11 @@ export function CoursesTable({
       </div>
 
       <div role="group" aria-label="Filtrar por estado" className="flex flex-wrap gap-1.5">
-        <ChipFiltro activo={filtro === "todos"} onClick={() => setFiltro("todos")} etiqueta="Todos" valor={lote.filas.length} />
+        <ChipFiltro activo={filtro.estado === "todos"} onClick={() => elegirEstado("todos")} etiqueta="Todos" valor={lote.filas.length} />
         {conflictos > 0 && (
           <ChipFiltro
-            activo={filtro === "conflictos"}
-            onClick={() => setFiltro("conflictos")}
+            activo={filtro.estado === "conflictos"}
+            onClick={() => elegirEstado("conflictos")}
             etiqueta="En conflicto"
             valor={conflictos}
             franja="bg-destructive"
@@ -180,8 +201,8 @@ export function CoursesTable({
         {ORDEN_ESTADOS.filter((estado) => lote.conteoPorEstado[estado] > 0 || estado === "vacio").map((estado) => (
           <ChipFiltro
             key={estado}
-            activo={filtro === estado}
-            onClick={() => setFiltro(estado)}
+            activo={filtro.estado === estado}
+            onClick={() => elegirEstado(estado)}
             etiqueta={APARIENCIA_ESTADO[estado].etiqueta}
             valor={lote.conteoPorEstado[estado]}
             franja={APARIENCIA_ESTADO[estado].franja}
