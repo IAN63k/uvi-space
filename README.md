@@ -127,9 +127,10 @@ solo por dígitos, así que **no deben usarse para este campo**.
 	defecto: sin Número ID en Moodle y sin propuesta escrita), *solo las
 	seleccionadas* y *todas, sobrescribiendo* (destructivo: exige una
 	confirmación explícita). Solo rellena la tabla; no ejecuta nada.
-- **Añadir texto al inicio o al final** (`lib/numero-id/anadir-texto.ts`) a todos
+- **Añadir o quitar texto al inicio o al final** (`lib/numero-id/anadir-texto.ts`) a todos
 	los cursos, a los que muestra el filtro o a los seleccionados. Parte del valor
-	propuesto. Omite los cursos sin Número ID y los que ya tienen ese texto en esa
+	propuesto. Con «texto que se quita» solo cambian los cursos que lo tengan en esa
+	posición: quitar «-01» y añadir «-2026-01» reemplaza el final. Omite los cursos sin Número ID y los que ya tienen ese texto en esa
 	posición, para que repetir la operación no lo duplique. Tampoco ejecuta nada.
 - **Filtro de la tabla** (`lib/numero-id/filtro.ts`): por nombre, nombre corto o
 	Número ID (actual o propuesto), sin distinguir mayúsculas ni tildes. Filtrar no

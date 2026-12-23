@@ -268,7 +268,7 @@ export default function NumeroIdCursosPage() {
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" size="sm" onClick={() => setTextoAbierto(true)} disabled={edicionBloqueada}>
                 <TextCursorInput className="mr-1.5 h-3.5 w-3.5" />
-                Añadir texto
+                Añadir o quitar texto
               </Button>
               <Button type="button" variant="outline" size="sm" onClick={() => setCopiaAbierta(true)} disabled={edicionBloqueada}>
                 <Copy className="mr-1.5 h-3.5 w-3.5" />
