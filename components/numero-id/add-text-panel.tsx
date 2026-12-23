@@ -47,6 +47,7 @@ export function AddTextPanel({
   seleccion,
   onAplicar,
 }: AddTextPanelProps) {
+  const [quitar, setQuitar] = useState("");
   const [texto, setTexto] = useState("");
   const [posicion, setPosicion] = useState<PosicionTexto>("final");
   const [alcanceElegido, setAlcanceElegido] = useState<Alcance | null>(null);
@@ -64,12 +65,13 @@ export function AddTextPanel({
   );
 
   const plan = useMemo(
-    () => planificarTexto(porAlcance[alcance], propuestas, { texto, posicion }),
-    [porAlcance, alcance, propuestas, texto, posicion],
+    () => planificarTexto(porAlcance[alcance], propuestas, { quitar, texto, posicion }),
+    [porAlcance, alcance, propuestas, quitar, texto, posicion],
   );
 
   const cerrar = (siguienteAbierto: boolean) => {
     if (!siguienteAbierto) {
+      setQuitar("");
       setTexto("");
       setAlcanceElegido(null);
     }
@@ -79,6 +81,9 @@ export function AddTextPanel({
   const total = plan.cambios.length;
   const omitidos = [
     plan.yaLoTienen > 0 && `${cuantos(plan.yaLoTienen)} ya ${plan.yaLoTienen === 1 ? "tiene" : "tienen"} ese texto en esa posición`,
+    plan.sinTextoAQuitar > 0 &&
+      `${cuantos(plan.sinTextoAQuitar)} no ${plan.sinTextoAQuitar === 1 ? "tiene" : "tienen"} «${quitar.trim()}» ${posicion === "inicio" ? "al inicio" : "al final"}`,
+    plan.quedarianVacios > 0 && `${cuantos(plan.quedarianVacios)} solo ${plan.quedarianVacios === 1 ? "tiene" : "tienen"} el texto que se quita`,
     plan.sinNumeroId > 0 && `${cuantos(plan.sinNumeroId)} sin Número ID`,
   ].filter(Boolean);
 
@@ -86,14 +91,29 @@ export function AddTextPanel({
     <Sheet open={abierto} onOpenChange={cerrar}>
       <SheetContent side="right" className="w-full gap-0 overflow-y-auto sm:max-w-lg">
         <SheetHeader className="border-b">
-          <SheetTitle>Añadir texto al Número ID</SheetTitle>
+          <SheetTitle>Añadir o quitar texto del Número ID</SheetTitle>
           <SheetDescription>
-            Añade el mismo texto al «Número ID propuesto» de varios cursos. No se ejecuta nada: después puedes revisar y
+            Cambia el inicio o el final del «Número ID propuesto» de varios cursos. No se ejecuta nada: después puedes revisar y
             editar cualquier fila.
           </SheetDescription>
         </SheetHeader>
 
         <div className="space-y-5 p-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="texto-quitado">Texto que se quita (opcional)</Label>
+            <Input
+              id="texto-quitado"
+              value={quitar}
+              onChange={(event) => setQuitar(event.target.value)}
+              placeholder="Ej. -01"
+              autoComplete="off"
+              className="font-mono"
+            />
+            <p className="text-xs text-muted-foreground">
+              Solo cambian los cursos que lo tengan exactamente así en la posición elegida; el resto no se toca.
+            </p>
+          </div>
+
           <div className="space-y-1.5">
             <Label htmlFor="texto-anadido">Texto que se añade</Label>
             <Input
@@ -105,12 +125,12 @@ export function AddTextPanel({
               className="font-mono"
             />
             <p className="text-xs text-muted-foreground">
-              Se añade tal cual: incluye el separador que quieras, como un guion.
+              Se añade tal cual: incluye el separador que quieras, como un guion. Déjalo vacío para solo quitar.
             </p>
           </div>
 
           <Opciones
-            leyenda="Dónde se añade"
+            leyenda="En qué posición"
             nombre="posicion-texto"
             valor={posicion}
             onCambiar={setPosicion}
@@ -175,8 +195,8 @@ export function AddTextPanel({
 
         <SheetFooter className="sticky bottom-0 border-t bg-background">
           <p className="text-xs text-muted-foreground" aria-live="polite">
-            {!texto.trim()
-              ? "Escribe el texto para ver cómo quedarían los cursos."
+            {!texto.trim() && !quitar.trim()
+              ? "Escribe un texto para ver cómo quedarían los cursos."
               : total === 0
                 ? "Ningún curso cambiaría."
                 : `${cuantos(total)} cambiaría${total !== 1 ? "n" : ""} y quedaría${total !== 1 ? "n" : ""} seleccionado${total !== 1 ? "s" : ""}.`}
