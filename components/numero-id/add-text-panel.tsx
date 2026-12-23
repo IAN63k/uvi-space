@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/sheet";
 import type { CursoDeCategoria } from "@/lib/moodle/types";
 import { planificarTexto, type CambioTexto, type PosicionTexto } from "@/lib/numero-id/anadir-texto";
+import { guardarUltimoTexto, leerUltimoTexto } from "@/lib/numero-id/ultimo-texto";
 import { LONGITUD_MAXIMA_IDNUMBER } from "@/lib/numero-id/valor";
 import { cn } from "@/lib/utils";
 
@@ -47,9 +48,12 @@ export function AddTextPanel({
   seleccion,
   onAplicar,
 }: AddTextPanelProps) {
-  const [quitar, setQuitar] = useState("");
-  const [texto, setTexto] = useState("");
-  const [posicion, setPosicion] = useState<PosicionTexto>("final");
+  // El panel cerrado no pinta estos valores, así que leerlos al montar no
+  // produce diferencias con el HTML del servidor.
+  const [inicial] = useState(leerUltimoTexto);
+  const [quitar, setQuitar] = useState(inicial.quitar);
+  const [texto, setTexto] = useState(inicial.texto);
+  const [posicion, setPosicion] = useState<PosicionTexto>(inicial.posicion);
   const [alcanceElegido, setAlcanceElegido] = useState<Alcance | null>(null);
 
   // Con un filtro puesto, lo esperable es actuar sobre lo que se está viendo.
@@ -71,8 +75,7 @@ export function AddTextPanel({
 
   const cerrar = (siguienteAbierto: boolean) => {
     if (!siguienteAbierto) {
-      setQuitar("");
-      setTexto("");
+      guardarUltimoTexto({ quitar, texto, posicion });
       setAlcanceElegido(null);
     }
     onAbiertoChange(siguienteAbierto);
