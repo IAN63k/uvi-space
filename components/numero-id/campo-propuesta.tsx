@@ -56,7 +56,7 @@ export function CampoPropuesta({
         spellCheck={false}
         autoComplete="off"
         className={cn(
-          "h-8 w-full min-w-[11rem] rounded-md border bg-background px-2 font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring read-only:bg-muted/40",
+          "h-8 w-full min-w-[14rem] rounded-md border bg-background px-2 font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring read-only:bg-muted/40",
           enConflicto ? "border-destructive/60" : cambia ? "border-primary/50" : "border-input",
         )}
       />
