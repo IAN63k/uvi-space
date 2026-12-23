@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
-import { ChevronDown, ChevronRight, Folder, ListChecks, Loader2 } from "lucide-react";
+import { useEffect, useId, useState, type FormEvent } from "react";
+import { ChevronDown, ChevronRight, Folder, FolderTree, Hash, ListChecks, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { MoodleConfig } from "@/lib/encrypted-local-storage";
 import { fetchCategories, type CategoryItem } from "@/lib/matriculas/api";
@@ -20,15 +21,31 @@ interface CategoryPickerProps {
   onConsultar: (categoria: CategoriaElegida, incluirSubcategorias: boolean) => void;
   cargando: boolean;
   deshabilitado: boolean;
+  /** Ofrece también escribir el ID de la categoría, como primera opción. */
+  permitirId?: boolean;
 }
 
-/** Elige una categoría a cualquier profundidad del árbol.
+type Modo = "id" | "arbol";
+
+/** ID escrito a mano, o null si no es un entero positivo. */
+function leerId(texto: string): number | null {
+  const limpio = texto.trim();
+  if (!/^\d+$/.test(limpio)) return null;
+  const id = Number(limpio);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+/** Elige una categoría a cualquier profundidad del árbol o, con `permitirId`,
+ *  escribiendo su ID. En ese caso el nombre no se conoce hasta consultar: quien
+ *  lo use debe tomarlo de la respuesta.
  *
  *  El selector de matrículas (CategoryTreeSelector) elige cursos, no categorías,
  *  y solo muestra cursos en las hojas; por eso los módulos que consultan una
  *  categoría completa usan este, que reutiliza la misma API de categorías. */
-export function CategoryPicker({ config, onConsultar, cargando, deshabilitado }: CategoryPickerProps) {
+export function CategoryPicker({ config, onConsultar, cargando, deshabilitado, permitirId = false }: CategoryPickerProps) {
   const prefijo = useId();
+  const [modo, setModo] = useState<Modo>(permitirId ? "id" : "arbol");
+  const [textoId, setTextoId] = useState("");
   const [raices, setRaices] = useState<CategoryItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [elegida, setElegida] = useState<CategoriaElegida | null>(null);
@@ -45,9 +62,58 @@ export function CategoryPicker({ config, onConsultar, cargando, deshabilitado }:
     };
   }, [config]);
 
+  const idEscrito = leerId(textoId);
+  const idInvalido = textoId.trim() !== "" && idEscrito === null;
+  const porId = idEscrito === null ? null : { id: idEscrito, nombre: `Categoría ${idEscrito}` };
+  const categoria = modo === "id" ? porId : elegida;
+
+  const enviar = (event: FormEvent) => {
+    event.preventDefault();
+    if (categoria && !deshabilitado && !cargando) onConsultar(categoria, incluirSubcategorias);
+  };
+
   return (
-    <div className="space-y-4">
-      <fieldset className="space-y-1.5">
+    <form onSubmit={enviar} className="space-y-4">
+      {permitirId && (
+        <div role="group" aria-label="Cómo elegir la categoría" className="inline-flex gap-1 rounded-lg border bg-muted/30 p-1">
+          <BotonModo activo={modo === "id"} onClick={() => setModo("id")}>
+            <Hash className="h-3.5 w-3.5" aria-hidden /> Por ID
+          </BotonModo>
+          <BotonModo activo={modo === "arbol"} onClick={() => setModo("arbol")}>
+            <FolderTree className="h-3.5 w-3.5" aria-hidden /> Por árbol
+          </BotonModo>
+        </div>
+      )}
+
+      {modo === "id" && (
+        <div className="space-y-1.5">
+          <Label htmlFor={`${prefijo}-id`} className="text-xs text-muted-foreground">
+            ID de la categoría en Moodle
+          </Label>
+          <Input
+            id={`${prefijo}-id`}
+            inputMode="numeric"
+            autoComplete="off"
+            value={textoId}
+            onChange={(event) => setTextoId(event.target.value)}
+            placeholder="Ej. 128"
+            disabled={deshabilitado}
+            aria-invalid={idInvalido}
+            aria-describedby={`${prefijo}-id-ayuda`}
+            className="max-w-48"
+          />
+          <p
+            id={`${prefijo}-id-ayuda`}
+            className={cn("text-xs", idInvalido ? "text-destructive" : "text-muted-foreground")}
+          >
+            {idInvalido
+              ? "El ID debe ser un número entero mayor que cero."
+              : "Es el número que aparece en la dirección de la categoría: …/course/index.php?categoryid=128"}
+          </p>
+        </div>
+      )}
+
+      <fieldset className="space-y-1.5" hidden={modo !== "arbol"}>
         <legend className="mb-1.5 text-xs text-muted-foreground">
           Categoría de Moodle — despliega el árbol y elige una
         </legend>
@@ -99,25 +165,42 @@ export function CategoryPicker({ config, onConsultar, cargando, deshabilitado }:
         </div>
 
         <Button
-          type="button"
-          onClick={() => elegida && onConsultar(elegida, incluirSubcategorias)}
-          disabled={deshabilitado || cargando || !elegida}
+          type="submit"
+          disabled={deshabilitado || cargando || !categoria}
         >
           {cargando ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <ListChecks className="mr-1.5 h-4 w-4" />}
           {cargando ? "Consultando…" : "Consultar cursos"}
         </Button>
 
-        <span className="text-sm text-muted-foreground" aria-live="polite">
-          {elegida ? (
-            <>
-              Categoría: <span className="font-medium text-foreground">{elegida.nombre}</span>
-            </>
-          ) : (
-            "Ninguna categoría elegida"
-          )}
-        </span>
+        {modo === "arbol" && (
+          <span className="text-sm text-muted-foreground" aria-live="polite">
+            {elegida ? (
+              <>
+                Categoría: <span className="font-medium text-foreground">{elegida.nombre}</span>
+              </>
+            ) : (
+              "Ninguna categoría elegida"
+            )}
+          </span>
+        )}
       </div>
-    </div>
+    </form>
+  );
+}
+
+function BotonModo({ activo, onClick, children }: { activo: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={activo}
+      onClick={onClick}
+      className={cn(
+        "inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        activo ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground",
+      )}
+    >
+      {children}
+    </button>
   );
 }
 
