@@ -266,41 +266,39 @@ function ResultadoEjecucion({
         )}
       </div>
 
-      <div className="max-h-[28rem] overflow-auto rounded-lg border">
-        <Table>
-          <TableHeader className="sticky top-0 z-10 bg-muted">
-            <TableRow>
-              <TableHead>Usuario</TableHead>
-              <TableHead className="w-20">Curso</TableHead>
-              <TableHead>Operación</TableHead>
-              <TableHead>Resultado</TableHead>
+      <Table containerClassName="max-h-[28rem] rounded-lg border">
+        <TableHeader className="sticky top-0 z-10 bg-muted">
+          <TableRow>
+            <TableHead>Usuario</TableHead>
+            <TableHead className="w-20">Curso</TableHead>
+            <TableHead>Operación</TableHead>
+            <TableHead>Resultado</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {resultados.map((resultado, indice) => (
+            <TableRow key={`${resultado.userId}-${resultado.courseId}-${resultado.accion}-${resultado.roleId}-${indice}`}>
+              <TableCell className="align-top text-sm">
+                {porId.get(resultado.userId)?.fullname ?? `Usuario ${resultado.userId}`}
+              </TableCell>
+              <TableCell className="align-top font-mono text-xs">{resultado.courseId}</TableCell>
+              <TableCell className="align-top text-xs">
+                <span
+                  className={
+                    resultado.accion === "retirar" ? "text-destructive" : "text-foreground"
+                  }
+                >
+                  {resultado.accion === "asignar" ? "Asignar" : "Retirar"}
+                </span>{" "}
+                {nombreRol(resultado.roleId)}
+              </TableCell>
+              <TableCell className="align-top text-xs">
+                <EstadoResultado resultado={resultado} />
+              </TableCell>
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {resultados.map((resultado, indice) => (
-              <TableRow key={`${resultado.userId}-${resultado.courseId}-${resultado.accion}-${resultado.roleId}-${indice}`}>
-                <TableCell className="align-top text-sm">
-                  {porId.get(resultado.userId)?.fullname ?? `Usuario ${resultado.userId}`}
-                </TableCell>
-                <TableCell className="align-top font-mono text-xs">{resultado.courseId}</TableCell>
-                <TableCell className="align-top text-xs">
-                  <span
-                    className={
-                      resultado.accion === "retirar" ? "text-destructive" : "text-foreground"
-                    }
-                  >
-                    {resultado.accion === "asignar" ? "Asignar" : "Retirar"}
-                  </span>{" "}
-                  {nombreRol(resultado.roleId)}
-                </TableCell>
-                <TableCell className="align-top text-xs">
-                  <EstadoResultado resultado={resultado} />
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+          ))}
+        </TableBody>
+      </Table>
 
       <Button type="button" variant="outline" onClick={onNuevaOperacion}>
         <RotateCcw className="mr-1.5 h-4 w-4" />

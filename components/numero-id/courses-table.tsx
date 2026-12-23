@@ -209,8 +209,8 @@ export function CoursesTable({
           </p>
         </div>
       ) : (
-        <div ref={contenedorRef} className="max-h-[36rem] overflow-auto rounded-lg border">
-          <Table className="min-w-[60rem]">
+        <div ref={contenedorRef}>
+          <Table containerClassName="max-h-[36rem] rounded-lg border" className="min-w-[60rem]">
             <TableHeader className="sticky top-0 z-10 bg-muted">
               <TableRow>
                 <TableHead className="w-10 pl-4">

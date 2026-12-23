@@ -1,9 +1,12 @@
 import { mapConConcurrencia } from "@/lib/moodle/concurrency";
 import { getCategoriesByParent, getCategoryInfo, getCoursesByCategory } from "@/lib/moodle/moodle.service";
 import { sinToken } from "@/lib/moodle/sanitize";
-import type { MoodleCategory } from "@/lib/moodle/types";
-
-import type { CategoriaConsultada, CursoIdnumber, CursosResponse } from "./types";
+import type {
+  CategoriaConsultada,
+  CursoDeCategoria,
+  CursosDeCategoriaResponse,
+  MoodleCategory,
+} from "@/lib/moodle/types";
 
 /** Moodle es un servidor compartido: nunca más de 3 llamadas en vuelo. */
 const CONCURRENCIA = 3;
@@ -63,7 +66,7 @@ async function resolverArbol(
 /** Cursos directos de cada categoría (field=category no incluye subcategorías).
  *
  *  El idnumber se copia como cadena tal cual llega de Moodle, sin recortar ni
- *  convertir: es el valor contra el que se compara todo lo demás. */
+ *  convertir: el módulo de Número ID compara contra ese valor exacto. */
 async function cursosPorCategoria({ moodleUrl, token }: ConsultaCursos, categorias: Categoria[]) {
   return mapConConcurrencia(categorias, CONCURRENCIA, async (categoria) => {
     try {
@@ -71,11 +74,13 @@ async function cursosPorCategoria({ moodleUrl, token }: ConsultaCursos, categori
       return {
         consultada: { ...categoria, ok: true, totalCursos: cursos.length } satisfies CategoriaConsultada,
         cursos: cursos.map(
-          (curso): CursoIdnumber => ({
+          (curso): CursoDeCategoria => ({
             id: curso.id,
             fullname: curso.fullname,
             shortname: curso.shortname,
             idnumber: curso.idnumber ?? "",
+            startdate: curso.startdate,
+            enddate: curso.enddate,
             categoryId: categoria.id,
             categoryName: categoria.nombre,
           }),
@@ -84,13 +89,13 @@ async function cursosPorCategoria({ moodleUrl, token }: ConsultaCursos, categori
     } catch (err) {
       return {
         consultada: { ...categoria, ok: false, totalCursos: 0, error: textoDeError(err, token) },
-        cursos: [] as CursoIdnumber[],
+        cursos: [] as CursoDeCategoria[],
       };
     }
   });
 }
 
-export async function consultarCursos(consulta: ConsultaCursos): Promise<CursosResponse> {
+export async function consultarCursosDeCategoria(consulta: ConsultaCursos): Promise<CursosDeCategoriaResponse> {
   const { moodleUrl, token, categoryId, incluirSubcategorias } = consulta;
 
   const info = await getCategoryInfo(moodleUrl, token, categoryId);

@@ -108,71 +108,69 @@ export function ChangePreview({
         </p>
       )}
 
-      <div className="max-h-[24rem] overflow-auto rounded-lg border">
-        <Table>
-          <TableHeader className="sticky top-0 z-10 bg-muted">
-            <TableRow>
-              <TableHead>Usuario</TableHead>
-              <TableHead className="w-24">Curso</TableHead>
-              <TableHead>Rol actual</TableHead>
-              <TableHead>Qué se hace</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {plan.filas.map((fila) => (
-              <TableRow key={`${fila.userId}-${fila.courseId}`}>
-                <TableCell className="align-top">
-                  <span className="block text-sm">{fila.fullname}</span>
-                  <span className="block text-[10px] text-muted-foreground">{fila.email}</span>
-                </TableCell>
-                <TableCell className="align-top font-mono text-xs">{fila.courseId}</TableCell>
-                <TableCell className="align-top">
-                  <div className="flex flex-wrap gap-1">
-                    {fila.rolesActuales.length === 0 ? (
-                      <span className="text-xs text-muted-foreground/70">—</span>
+      <Table containerClassName="max-h-[24rem] rounded-lg border">
+        <TableHeader className="sticky top-0 z-10 bg-muted">
+          <TableRow>
+            <TableHead>Usuario</TableHead>
+            <TableHead className="w-24">Curso</TableHead>
+            <TableHead>Rol actual</TableHead>
+            <TableHead>Qué se hace</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {plan.filas.map((fila) => (
+            <TableRow key={`${fila.userId}-${fila.courseId}`}>
+              <TableCell className="align-top">
+                <span className="block text-sm">{fila.fullname}</span>
+                <span className="block text-[10px] text-muted-foreground">{fila.email}</span>
+              </TableCell>
+              <TableCell className="align-top font-mono text-xs">{fila.courseId}</TableCell>
+              <TableCell className="align-top">
+                <div className="flex flex-wrap gap-1">
+                  {fila.rolesActuales.length === 0 ? (
+                    <span className="text-xs text-muted-foreground/70">—</span>
+                  ) : (
+                    fila.rolesActuales.map((rol) => (
+                      <RolBadge
+                        key={rol.roleId}
+                        roleId={rol.roleId}
+                        nombreEnMoodle={rol.nombreEnMoodle}
+                      />
+                    ))
+                  )}
+                </div>
+              </TableCell>
+              <TableCell className="align-top">
+                <ul className="space-y-1 text-xs">
+                  <li className="flex items-center gap-1.5">
+                    {fila.yaTieneDestino ? (
+                      <span className="text-muted-foreground">
+                        Sin cambios: ya tiene {nombreRol(fila.roleDestinoId)}
+                      </span>
                     ) : (
-                      fila.rolesActuales.map((rol) => (
-                        <RolBadge
-                          key={rol.roleId}
-                          roleId={rol.roleId}
-                          nombreEnMoodle={rol.nombreEnMoodle}
-                        />
-                      ))
-                    )}
-                  </div>
-                </TableCell>
-                <TableCell className="align-top">
-                  <ul className="space-y-1 text-xs">
-                    <li className="flex items-center gap-1.5">
-                      {fila.yaTieneDestino ? (
-                        <span className="text-muted-foreground">
-                          Sin cambios: ya tiene {nombreRol(fila.roleDestinoId)}
-                        </span>
-                      ) : (
-                        <>
-                          <ArrowRight className="h-3 w-3 shrink-0 text-primary" />
-                          <span>
-                            Agregar{" "}
-                            <span className="font-medium">{nombreRol(fila.roleDestinoId)}</span>
-                          </span>
-                        </>
-                      )}
-                    </li>
-                    {fila.rolesARetirar.map((roleId) => (
-                      <li key={roleId} className="flex items-center gap-1.5 text-destructive">
-                        <Minus className="h-3 w-3 shrink-0" />
+                      <>
+                        <ArrowRight className="h-3 w-3 shrink-0 text-primary" />
                         <span>
-                          Retirar <span className="font-medium">{nombreRol(roleId)}</span>
+                          Agregar{" "}
+                          <span className="font-medium">{nombreRol(fila.roleDestinoId)}</span>
                         </span>
-                      </li>
-                    ))}
-                  </ul>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+                      </>
+                    )}
+                  </li>
+                  {fila.rolesARetirar.map((roleId) => (
+                    <li key={roleId} className="flex items-center gap-1.5 text-destructive">
+                      <Minus className="h-3 w-3 shrink-0" />
+                      <span>
+                        Retirar <span className="font-medium">{nombreRol(roleId)}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
 
       <div className="flex flex-wrap items-center gap-2">
         <Button
