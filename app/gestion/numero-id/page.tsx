@@ -25,6 +25,7 @@ import { useMoodleConfig } from "@/hooks/use-moodle-config";
 import { consultarCursosDeCategoria } from "@/lib/moodle/cursos-de-categoria-api";
 import type { CursosDeCategoriaResponse } from "@/lib/moodle/types";
 import { comprobarValores } from "@/lib/numero-id/api";
+import { SIN_FILTRO, filtrarFilas, type FiltroCursos } from "@/lib/numero-id/filtro";
 import { copiarNombreCorto, evaluarLote, filasAlcanzadas, type ModoCopia } from "@/lib/numero-id/plan";
 import type { ResultadoComprobacion } from "@/lib/numero-id/types";
 import { normalizarIdnumber } from "@/lib/numero-id/valor";
@@ -53,6 +54,7 @@ export default function NumeroIdCursosPage() {
   const [seleccion, setSeleccion] = useState<Set<number>>(new Set());
   const [comprobaciones, setComprobaciones] = useState<Map<string, ResultadoComprobacion>>(new Map());
   const [progresoComprobacion, setProgresoComprobacion] = useState<ProgresoComprobacion | null>(null);
+  const [filtro, setFiltro] = useState<FiltroCursos>(SIN_FILTRO);
   const [copiaAbierta, setCopiaAbierta] = useState(false);
   const [fase, setFase] = useState<Fase>("edicion");
   const previsualizacionRef = useRef<HTMLDivElement>(null);
@@ -63,6 +65,8 @@ export default function NumeroIdCursosPage() {
     () => evaluarLote({ cursos, propuestas, seleccion, comprobaciones }),
     [cursos, propuestas, seleccion, comprobaciones],
   );
+
+  const visibles = useMemo(() => filtrarFilas(lote.filas, filtro), [lote.filas, filtro]);
 
   const categoriasFallidas = respuesta?.categorias.filter((categoria) => !categoria.ok) ?? [];
   const mostrarCategoria = (respuesta?.categorias.length ?? 0) > 1;
@@ -83,6 +87,7 @@ export default function NumeroIdCursosPage() {
         setPropuestas(new Map());
         setSeleccion(new Set());
         setComprobaciones(new Map());
+        setFiltro(SIN_FILTRO);
         setFase("edicion");
       } catch (err) {
         setRespuesta(null);
@@ -299,6 +304,9 @@ export default function NumeroIdCursosPage() {
 
               <CoursesTable
                 lote={lote}
+                visibles={visibles}
+                filtro={filtro}
+                onFiltroChange={setFiltro}
                 propuestas={propuestas}
                 seleccion={seleccion}
                 onSeleccionChange={setSeleccion}
