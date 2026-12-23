@@ -9,10 +9,12 @@ import {
   Loader2,
   Play,
   Settings2,
+  TextCursorInput,
 } from "lucide-react";
 
 import { Aviso } from "@/components/aviso";
 import { CategoryPicker, type CategoriaElegida } from "@/components/moodle/category-picker";
+import { AddTextPanel } from "@/components/numero-id/add-text-panel";
 import { CopyShortnamePanel } from "@/components/numero-id/copy-shortname-panel";
 import { CoursesTable } from "@/components/numero-id/courses-table";
 import { ExecutionPanel } from "@/components/numero-id/execution-panel";
@@ -25,7 +27,8 @@ import { useMoodleConfig } from "@/hooks/use-moodle-config";
 import { consultarCursosDeCategoria } from "@/lib/moodle/cursos-de-categoria-api";
 import type { CursosDeCategoriaResponse } from "@/lib/moodle/types";
 import { comprobarValores } from "@/lib/numero-id/api";
-import { SIN_FILTRO, filtrarFilas, type FiltroCursos } from "@/lib/numero-id/filtro";
+import type { CambioTexto } from "@/lib/numero-id/anadir-texto";
+import { SIN_FILTRO, filtrarFilas, hayFiltro, type FiltroCursos } from "@/lib/numero-id/filtro";
 import { copiarNombreCorto, evaluarLote, filasAlcanzadas, type ModoCopia } from "@/lib/numero-id/plan";
 import type { ResultadoComprobacion } from "@/lib/numero-id/types";
 import { normalizarIdnumber } from "@/lib/numero-id/valor";
@@ -55,6 +58,7 @@ export default function NumeroIdCursosPage() {
   const [comprobaciones, setComprobaciones] = useState<Map<string, ResultadoComprobacion>>(new Map());
   const [progresoComprobacion, setProgresoComprobacion] = useState<ProgresoComprobacion | null>(null);
   const [filtro, setFiltro] = useState<FiltroCursos>(SIN_FILTRO);
+  const [textoAbierto, setTextoAbierto] = useState(false);
   const [copiaAbierta, setCopiaAbierta] = useState(false);
   const [fase, setFase] = useState<Fase>("edicion");
   const previsualizacionRef = useRef<HTMLDivElement>(null);
@@ -67,6 +71,7 @@ export default function NumeroIdCursosPage() {
   );
 
   const visibles = useMemo(() => filtrarFilas(lote.filas, filtro), [lote.filas, filtro]);
+  const cursosVisibles = useMemo(() => visibles.map((fila) => fila.curso), [visibles]);
 
   const categoriasFallidas = respuesta?.categorias.filter((categoria) => !categoria.ok) ?? [];
   const mostrarCategoria = (respuesta?.categorias.length ?? 0) > 1;
@@ -146,6 +151,13 @@ export default function NumeroIdCursosPage() {
     const resultado = copiarNombreCorto(alcanzadas, propuestas);
     setPropuestas(resultado.propuestas);
     setSeleccion((previa) => new Set([...previa, ...resultado.cambiadas]));
+  };
+
+  const aplicarTexto = (cambios: CambioTexto[]) => {
+    setPropuestas((previas) => new Map([...previas, ...cambios.map((c) => [c.curso.id, c.despues] as const)]));
+    setSeleccion(
+      (previa) => new Set([...previa, ...cambios.filter((c) => c.despues !== c.curso.idnumber).map((c) => c.curso.id)]),
+    );
   };
 
   const comprobar = async (valores: string[]) => {
@@ -253,10 +265,16 @@ export default function NumeroIdCursosPage() {
             )}
           </CardTitle>
           {respuesta && cursos.length > 0 && (
-            <Button type="button" variant="outline" size="sm" onClick={() => setCopiaAbierta(true)} disabled={edicionBloqueada}>
-              <Copy className="mr-1.5 h-3.5 w-3.5" />
-              Copiar nombre corto → Número ID
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setTextoAbierto(true)} disabled={edicionBloqueada}>
+                <TextCursorInput className="mr-1.5 h-3.5 w-3.5" />
+                Añadir texto
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => setCopiaAbierta(true)} disabled={edicionBloqueada}>
+                <Copy className="mr-1.5 h-3.5 w-3.5" />
+                Copiar nombre corto → Número ID
+              </Button>
+            </div>
           )}
         </CardHeader>
         <CardContent className="space-y-4">
@@ -371,6 +389,17 @@ export default function NumeroIdCursosPage() {
           </CardContent>
         </Card>
       )}
+
+      <AddTextPanel
+        abierto={textoAbierto}
+        onAbiertoChange={setTextoAbierto}
+        cursos={cursos}
+        mostrados={cursosVisibles}
+        hayFiltro={hayFiltro(filtro)}
+        propuestas={propuestas}
+        seleccion={seleccion}
+        onAplicar={aplicarTexto}
+      />
 
       <CopyShortnamePanel
         abierto={copiaAbierta}
