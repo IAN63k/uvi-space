@@ -2,7 +2,7 @@
 
 Base inicial para migrar la aplicación PHP de reportes Moodle a Next.js + `shadcn/ui`.
 
-> ⚠ **Nunca ejecutado contra el Moodle de producción:** las escrituras de `/gestion/roles` y `/gestion/numero-id`, y el reporte `/reportes/cursos-categoria` completo.
+> ⚠ **Nunca ejecutado contra el Moodle de producción:** las escrituras de `/gestion/roles` y `/gestion/numero-id`.
 
 ### Estado actual
 
@@ -94,9 +94,10 @@ categoría ni ningún otro dato, y no crea ni borra cursos, matrículas o roles.
 ruta de escritura reconstruye cada cambio con `id` e `idnumber` y descarta
 cualquier otro campo que llegue en la petición.
 
-Flujo: se elige una categoría (con o sin subcategorías) y se consultan sus
-cursos. Se edita la columna «Número ID propuesto», a mano o con la copia
-asistida del nombre corto. Se previsualiza, se ejecuta, y el resultado verificado
+Flujo: se indica una categoría por su ID o eligiéndola en el árbol (con o sin
+subcategorías) y se consultan sus cursos. Se edita la columna «Número ID
+propuesto»: a mano, con la copia asistida del nombre corto o añadiendo un texto a
+varios cursos. Se previsualiza, se ejecuta, y el resultado verificado
 se exporta a CSV.
 
 **Funciones de Moodle:** `core_course_get_categories` (árbol de categorías),
@@ -126,6 +127,15 @@ solo por dígitos, así que **no deben usarse para este campo**.
 	defecto: sin Número ID en Moodle y sin propuesta escrita), *solo las
 	seleccionadas* y *todas, sobrescribiendo* (destructivo: exige una
 	confirmación explícita). Solo rellena la tabla; no ejecuta nada.
+- **Añadir o quitar texto al inicio o al final** (`lib/numero-id/anadir-texto.ts`) a todos
+	los cursos, a los que muestra el filtro o a los seleccionados. Parte del valor
+	propuesto. Con «texto que se quita» solo cambian los cursos que lo tengan en esa
+	posición: quitar «-01» y añadir «-2026-01» reemplaza el final. El navegador
+	recuerda los últimos textos y la posición, no el alcance. Omite los cursos sin Número ID y los que ya tienen ese texto en esa
+	posición, para que repetir la operación no lo duplique. Tampoco ejecuta nada.
+- **Filtro de la tabla** (`lib/numero-id/filtro.ts`): por nombre, nombre corto o
+	Número ID (actual o propuesto), sin distinguir mayúsculas ni tildes. Filtrar no
+	cambia la selección: se ejecuta todo lo seleccionado, se vea o no.
 - **Valor:** se recortan los espacios de los extremos, con un máximo de 100
 	caracteres (la columna de Moodle). Los espacios internos y los caracteres
 	poco habituales generan un aviso, pero no bloquean.
